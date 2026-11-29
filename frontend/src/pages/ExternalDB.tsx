@@ -80,7 +80,7 @@ export const ExternalDB: React.FC = () => {
         <p className="page-subtitle">Visualiza resultados a partir de un archivo Excel consolidado (.xlsx) sin persistir los datos en el sistema.</p>
       </div>
 
-      <div className="card" style={{ marginBottom: '24px', padding: '32px', textAlign: 'center', border: '2px dashed var(--border-color)', backgroundColor: 'rgba(255,255,255,0.02)' }}>
+      <div className="card" style={{ marginBottom: '24px', padding: '32px', textAlign: 'center', border: '2px dashed var(--border-color)', backgroundColor: 'var(--overlay-1)' }}>
         <input
           type="file"
           id="excel-upload"

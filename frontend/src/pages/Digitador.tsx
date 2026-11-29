@@ -310,8 +310,8 @@ export const Digitador: React.FC = () => {
       ))}
 
       {!loading && !isFullyCompleted() && (
-        <div style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '8px', backgroundColor: 'rgba(59, 130, 246, 0.08)', color: '#94a3b8', fontSize: '0.88rem' }}>
-          <strong style={{ color: '#cbd5e1' }}>Falta por responder: </strong>
+        <div style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '8px', backgroundColor: 'rgba(59, 130, 246, 0.08)', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
+          <strong style={{ color: 'var(--text-primary)' }}>Falta por responder: </strong>
           {faltantesPorSeccion.filter((f) => f.cantidad > 0).map((f) => (
             <span key={f.tab} style={{ marginRight: '16px' }}>
               <button
@@ -336,11 +336,11 @@ export const Digitador: React.FC = () => {
 
       {/* Participant Info Banner */}
       {participant && (
-        <div className="card" style={{ marginBottom: '20px', padding: '20px 24px', background: 'linear-gradient(135deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95))', border: '1px solid rgba(255,255,255,0.1)' }}>
+        <div className="card" style={{ marginBottom: '20px', padding: '20px 24px', background: 'var(--hero-gradient)', border: '1px solid var(--overlay-3)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#f8fafc' }}>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
                   {participant.nombres} {participant.apellidos}
                 </h2>
                 <span className="badge" style={{ backgroundColor: 'rgba(59, 130, 246, 0.2)', color: '#60a5fa', fontWeight: 700 }}>
@@ -357,8 +357,8 @@ export const Digitador: React.FC = () => {
                   Forma {participant.tipo_forma || 'A'}
                 </span>
               </div>
-              <div style={{ color: '#94a3b8', fontSize: '0.9rem', marginTop: '6px' }}>
-                Empresa: <strong style={{ color: '#e2e8f0' }}>{participant.empresa_nombre}</strong> | Evaluación: <strong style={{ color: '#e2e8f0' }}>{participant.evaluacion_nombre}</strong>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '6px' }}>
+                Empresa: <strong style={{ color: 'var(--text-primary)' }}>{participant.empresa_nombre}</strong> | Evaluación: <strong style={{ color: 'var(--text-primary)' }}>{participant.evaluacion_nombre}</strong>
               </div>
             </div>
 
@@ -438,7 +438,7 @@ export const Digitador: React.FC = () => {
                   {answeredActiveCount} de {activeQuestions.length} respondidas ({activeProgressPercent}%)
                 </span>
               </div>
-              <div style={{ height: '8px', width: '100%', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: '4px', overflow: 'hidden' }}>
+              <div style={{ height: '8px', width: '100%', backgroundColor: 'var(--overlay-3)', borderRadius: '4px', overflow: 'hidden' }}>
                 <div
                   style={{
                     height: '100%',
@@ -480,7 +480,7 @@ export const Digitador: React.FC = () => {
                         Pregunta Filtro: {sec.condicional!.pregunta_filtro}
                       </p>
                       <div style={{ display: 'flex', gap: '16px' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: '#e2e8f0' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: 'var(--text-primary)' }}>
                           <input 
                             type="radio" 
                             name={`filtro_${sec.condicional!.id_filtro}`} 
@@ -491,7 +491,7 @@ export const Digitador: React.FC = () => {
                           /> 
                           Sí
                         </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: '#e2e8f0' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: 'var(--text-primary)' }}>
                           <input 
                             type="radio" 
                             name={`filtro_${sec.condicional!.id_filtro}`} 
@@ -525,7 +525,7 @@ export const Digitador: React.FC = () => {
                     </div>
                   )}
                   {!showQuestions && hasFilter && filterValue !== '' && filterValue !== sec.condicional!.aplica_si && (
-                    <div style={{ padding: '16px', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: '8px', color: 'var(--text-secondary)', textAlign: 'center', fontStyle: 'italic' }}>
+                    <div style={{ padding: '16px', backgroundColor: 'var(--overlay-2)', borderRadius: '8px', color: 'var(--text-secondary)', textAlign: 'center', fontStyle: 'italic' }}>
                       Esta sección no aplica según su respuesta anterior.
                     </div>
                   )}
@@ -596,17 +596,17 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
       style={{
         padding: '16px 20px',
         borderRadius: '8px',
-        backgroundColor: isAnswered ? 'rgba(30, 41, 59, 0.4)' : 'rgba(15, 23, 42, 0.3)',
-        borderLeft: isAnswered ? '4px solid #10b981' : '4px solid #475569',
-        border: '1px solid rgba(255,255,255,0.05)',
+        backgroundColor: isAnswered ? 'var(--overlay-2)' : 'var(--overlay-1)',
+        borderLeft: isAnswered ? '4px solid #10b981' : '4px solid var(--border-focus)',
+        border: '1px solid var(--overlay-2)',
       }}
     >
       <div style={{ fontSize: '0.95rem', fontWeight: 500, marginBottom: '8px', color: '#f1f5f9', lineHeight: 1.4 }}>
-        <span style={{ fontWeight: 700, color: '#94a3b8', marginRight: '8px' }}>{question.id}.</span>
+        <span style={{ fontWeight: 700, color: 'var(--text-secondary)', marginRight: '8px' }}>{question.id}.</span>
         {question.texto}
       </div>
       {question.ayuda && (
-        <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '12px', fontStyle: 'italic' }}>
+        <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '12px', fontStyle: 'italic' }}>
           💡 {question.ayuda}
         </div>
       )}
@@ -616,7 +616,7 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
         </div>
       )}
       {esAnioNacimiento && (
-        <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '12px', fontStyle: 'italic' }}>
+        <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '12px', fontStyle: 'italic' }}>
           💡 Escriba el AÑO de nacimiento (ej. 1985), no la edad.
         </div>
       )}
@@ -633,9 +633,9 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
                 padding: '8px 14px',
                 borderRadius: '6px',
                 cursor: 'pointer',
-                backgroundColor: currentValue === String(opt.valor) ? 'rgba(59, 130, 246, 0.25)' : 'rgba(255, 255, 255, 0.05)',
-                border: currentValue === String(opt.valor) ? '1px solid #3b82f6' : '1px solid rgba(255, 255, 255, 0.1)',
-                color: currentValue === String(opt.valor) ? '#60a5fa' : '#cbd5e1',
+                backgroundColor: currentValue === String(opt.valor) ? 'rgba(59, 130, 246, 0.25)' : 'var(--overlay-2)',
+                border: currentValue === String(opt.valor) ? '1px solid #3b82f6' : '1px solid var(--overlay-3)',
+                color: currentValue === String(opt.valor) ? 'var(--accent-text)' : 'var(--text-primary)',
                 fontSize: '0.88rem',
                 fontWeight: currentValue === String(opt.valor) ? 600 : 400,
                 transition: 'all 0.15s ease',

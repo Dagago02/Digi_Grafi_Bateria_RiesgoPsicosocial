@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { X, AlertTriangle } from 'lucide-react';
+import { PrivacyToggle } from './ui/PrivacyToggle';
 import api, { mensajeError } from '../services/api';
 
 interface ResultItem {
@@ -21,6 +22,9 @@ interface ParticipantResultsSummary {
 interface Props {
   participantId: number;
   onClose: () => void;
+  /** Estado de privacidad compartido con la página de Participantes. */
+  privacyMode: boolean;
+  onTogglePrivacy: () => void;
 }
 
 const DIMENSIONS_NAMES: Record<string, string> = {
@@ -81,11 +85,10 @@ const getDisplayName = (target: string, type: string) => {
   return DIMENSIONS_NAMES[target] || target.replace(/_/g, ' ');
 };
 
-export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClose }) => {
+export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClose, privacyMode, onTogglePrivacy }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ParticipantResultsSummary | null>(null);
-  const [privacyMode, setPrivacyMode] = useState(true);
 
   useEffect(() => {
     fetchResults();
@@ -151,24 +154,16 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
               const estresResult = summary.results.find((r) => r.tipo_resultado === 'general' && r.nombre_target === 'estres');
 
               return (
-                <div className="card" style={{ padding: '24px', background: 'linear-gradient(135deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95))' }}>
+                <div className="card" style={{ padding: '24px', background: 'var(--hero-gradient)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                     <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                       Trabajador: <strong>{privacyMode ? '*** ***' : summary.nombres}</strong> (Cédula: {privacyMode ? '***' : summary.cedula} | Forma {summary.tipo_forma})
                     </div>
-                    <button 
-                      className="btn btn-secondary" 
-                      style={{ padding: '4px 8px', fontSize: '0.8rem' }}
-                      onClick={() => setPrivacyMode(!privacyMode)}
-                      title="Modo Privacidad"
-                    >
-                      {privacyMode ? <EyeOff size={14} /> : <Eye size={14} />}
-                      {privacyMode ? ' Ocultar Datos' : ' Mostrar Datos'}
-                    </button>
+                    <PrivacyToggle privacyMode={privacyMode} onToggle={onTogglePrivacy} compact />
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', marginTop: '16px' }}>
-                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'var(--overlay-2)', border: '1px solid var(--overlay-3)' }}>
                       <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Total General (Intra + Extra)</div>
                       <div style={{ fontSize: '1.8rem', fontWeight: 800, marginTop: '4px', color: getRiskColor(genResult?.nivel_riesgo || '') }}>
                         {genResult?.puntaje_transformado ?? '-'}
@@ -178,7 +173,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                       </span>
                     </div>
 
-                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'var(--overlay-2)', border: '1px solid var(--overlay-3)' }}>
                       <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Total Intralaboral</div>
                       <div style={{ fontSize: '1.8rem', fontWeight: 800, marginTop: '4px', color: getRiskColor(intraResult?.nivel_riesgo || '') }}>
                         {intraResult?.puntaje_transformado ?? '-'}
@@ -188,7 +183,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                       </span>
                     </div>
 
-                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'var(--overlay-2)', border: '1px solid var(--overlay-3)' }}>
                       <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Total Extralaboral</div>
                       <div style={{ fontSize: '1.8rem', fontWeight: 800, marginTop: '4px', color: getRiskColor(extraResult?.nivel_riesgo || '') }}>
                         {extraResult?.puntaje_transformado ?? '-'}
@@ -198,7 +193,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                       </span>
                     </div>
 
-                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    <div style={{ padding: '16px', borderRadius: '10px', backgroundColor: 'var(--overlay-2)', border: '1px solid var(--overlay-3)' }}>
                       <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Nivel de Estrés</div>
                       <div style={{ fontSize: '1.8rem', fontWeight: 800, marginTop: '4px', color: getRiskColor(estresResult?.nivel_riesgo || '') }}>
                         {estresResult?.puntaje_transformado ?? '-'}
@@ -242,7 +237,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                             <span style={{ fontWeight: 600, width: '40px' }}>{r.puntaje_transformado ?? '—'}</span>
-                            <div style={{ flex: 1, height: '6px', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden', minWidth: '80px' }}>
+                            <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--overlay-3)', borderRadius: '3px', overflow: 'hidden', minWidth: '80px' }}>
                               <div
                                 style={{
                                   height: '100%',

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit, Trash2, X, AlertTriangle, FileText, BarChart3, Eye, EyeOff } from 'lucide-react';
+import { Plus, Edit, Trash2, X, AlertTriangle, FileText, BarChart3 } from 'lucide-react';
+import { PrivacyToggle, usePrivacyMode } from '../components/ui/PrivacyToggle';
 import api, { mensajeError } from '../services/api';
 import { ParticipantResultsModal } from '../components/ParticipantResultsModal';
 
@@ -39,6 +40,35 @@ interface Participant {
   evaluacion_nombre?: string;
 }
 
+// Filtros recordados entre visitas: al guardar una encuesta y volver, se sigue viendo la misma empresa.
+const CLAVE_FILTROS = 'participantes.filtros';
+
+interface FiltrosGuardados {
+  empresa: string;
+  evaluacion: string;
+}
+
+const leerFiltros = (): FiltrosGuardados => {
+  try {
+    const raw = localStorage.getItem(CLAVE_FILTROS);
+    if (raw) {
+      const f = JSON.parse(raw);
+      return { empresa: String(f.empresa ?? ''), evaluacion: String(f.evaluacion ?? '') };
+    }
+  } catch {
+    /* valor corrupto o almacenamiento no disponible */
+  }
+  return { empresa: '', evaluacion: '' };
+};
+
+const guardarFiltros = (f: FiltrosGuardados) => {
+  try {
+    localStorage.setItem(CLAVE_FILTROS, JSON.stringify(f));
+  } catch {
+    /* almacenamiento no disponible */
+  }
+};
+
 export const Participants: React.FC = () => {
   const navigate = useNavigate();
   const [participants, setParticipants] = useState<Participant[]>([]);
@@ -49,8 +79,8 @@ export const Participants: React.FC = () => {
   const [success, setSuccess] = useState<string | null>(null);
 
   // Filter States
-  const [filterCompany, setFilterCompany] = useState<string>('');
-  const [filterEvaluation, setFilterEvaluation] = useState<string>('');
+  const [filterCompany, setFilterCompany] = useState<string>(() => leerFiltros().empresa);
+  const [filterEvaluation, setFilterEvaluation] = useState<string>(() => leerFiltros().evaluacion);
   const [filterForm, setFilterForm] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -60,8 +90,8 @@ export const Participants: React.FC = () => {
   const [editingParticipant, setEditingParticipant] = useState<Participant | null>(null);
   const [viewingParticipantId, setViewingParticipantId] = useState<number | null>(null);
 
-  // Privacy Mode State
-  const [privacyMode, setPrivacyMode] = useState<boolean>(false);
+  // Privacy Mode State (compartido con el modal de Resultados Individuales)
+  const [privacyMode, togglePrivacy] = usePrivacyMode();
 
   // Form State
   const [empresaId, setEmpresaId] = useState<number | ''>('');
@@ -80,6 +110,42 @@ export const Participants: React.FC = () => {
   useEffect(() => {
     fetchParticipants();
   }, [filterCompany, filterEvaluation, filterForm, filterStatus, searchQuery]);
+
+  useEffect(() => {
+    guardarFiltros({ empresa: filterCompany, evaluacion: filterEvaluation });
+  }, [filterCompany, filterEvaluation]);
+
+  // Si la empresa/evaluación recordada ya no existe (fue eliminada), se limpia el filtro.
+  useEffect(() => {
+    if (companies.length > 0 && filterCompany && !companies.some((c) => String(c.id) === filterCompany)) {
+      setFilterCompany('');
+      setFilterEvaluation('');
+    }
+  }, [companies]);
+
+  useEffect(() => {
+    if (evaluations.length > 0 && filterEvaluation && !evaluations.some((e) => String(e.id) === filterEvaluation)) {
+      setFilterEvaluation('');
+    }
+  }, [evaluations]);
+
+  /** Fija el filtro en la empresa del participante con el que se está trabajando. */
+  const enfocarEmpresa = (empresa: number, evaluacion: number) => {
+    if (filterCompany !== String(empresa)) {
+      setFilterCompany(String(empresa));
+      setFilterEvaluation('');
+    } else if (filterEvaluation && filterEvaluation !== String(evaluacion)) {
+      setFilterEvaluation('');
+    }
+  };
+
+  const abrirEncuesta = (p: Participant) => {
+    // Se guarda antes de navegar para que, al volver del digitador, se vea solo esta empresa.
+    const mismaSeleccion =
+      filterCompany === String(p.empresa_id) && (!filterEvaluation || filterEvaluation === String(p.evaluacion_id));
+    guardarFiltros({ empresa: String(p.empresa_id), evaluacion: mismaSeleccion ? filterEvaluation : '' });
+    navigate(`/digitador/${p.id}`);
+  };
 
   const fetchCompanies = async () => {
     try {
@@ -125,7 +191,8 @@ export const Participants: React.FC = () => {
 
   const openCreateModal = () => {
     setEditingParticipant(null);
-    const initialCompanyId = companies.length > 0 ? companies[0].id : '';
+    const empresaFiltrada = companies.find((c) => String(c.id) === filterCompany);
+    const initialCompanyId = empresaFiltrada ? empresaFiltrada.id : companies.length > 0 ? companies[0].id : '';
     setEmpresaId(initialCompanyId);
 
     const availableEvals = evaluations.filter((e) => !initialCompanyId || e.empresa_id === initialCompanyId);
@@ -183,7 +250,14 @@ export const Participants: React.FC = () => {
         setSuccess('Participante registrado exitosamente.');
       }
       setIsModalOpen(false);
-      fetchParticipants();
+      const cambiaFiltro =
+        !editingParticipant &&
+        (filterCompany !== String(empresaId) || (!!filterEvaluation && filterEvaluation !== String(evaluacionId)));
+      if (cambiaFiltro) {
+        enfocarEmpresa(Number(empresaId), Number(evaluacionId)); // el efecto de filtros recarga la lista
+      } else {
+        fetchParticipants();
+      }
     } catch (err: any) {
       setError(mensajeError(err, 'Error al guardar participante.'));
     }
@@ -212,14 +286,7 @@ export const Participants: React.FC = () => {
           <p className="page-subtitle">Gestión de trabajadores a evaluar y asignación de Forma A / B</p>
         </div>
         <div style={{ display: 'flex', gap: '12px' }}>
-          <button 
-            className={`btn ${privacyMode ? 'btn-primary' : 'btn-secondary'}`} 
-            onClick={() => setPrivacyMode(!privacyMode)}
-            title="Modo Privacidad"
-          >
-            {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
-            {privacyMode ? ' Ocultar Datos' : ' Mostrar Datos'}
-          </button>
+          <PrivacyToggle privacyMode={privacyMode} onToggle={togglePrivacy} />
           <button className="btn btn-primary" onClick={openCreateModal}>
             <Plus size={18} />
             Nuevo Participante
@@ -356,7 +423,7 @@ export const Participants: React.FC = () => {
                         className="badge"
                         style={{
                           backgroundColor: p.tipo_forma === 'A' ? 'rgba(59, 130, 246, 0.15)' : 'rgba(168, 85, 247, 0.15)',
-                          color: p.tipo_forma === 'A' ? '#60a5fa' : '#c084fc',
+                          color: p.tipo_forma === 'A' ? 'var(--accent-text)' : '#a855f7',
                           fontWeight: 700,
                         }}
                       >
@@ -388,7 +455,7 @@ export const Participants: React.FC = () => {
                           className="btn btn-primary"
                           style={{ padding: '6px 12px', fontSize: '0.85rem' }}
                           title="Digitalizar Encuesta"
-                          onClick={() => navigate(`/digitador/${p.id}`)}
+                          onClick={() => abrirEncuesta(p)}
                         >
                           <FileText size={16} />
                           Encuesta
@@ -561,8 +628,10 @@ export const Participants: React.FC = () => {
 
       {viewingParticipantId !== null && (
         <ParticipantResultsModal 
-          participantId={viewingParticipantId} 
-          onClose={() => setViewingParticipantId(null)} 
+          participantId={viewingParticipantId}
+          onClose={() => setViewingParticipantId(null)}
+          privacyMode={privacyMode}
+          onTogglePrivacy={togglePrivacy} 
         />
       )}
     </div>

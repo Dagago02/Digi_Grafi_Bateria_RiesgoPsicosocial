@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { 
   Building2, 
@@ -8,14 +8,39 @@ import {
   BarChart3, 
   Settings,
   Activity,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 interface LayoutProps {
   children: React.ReactNode;
 }
 
+type Tema = 'light' | 'dark';
+
+const leerTema = (): Tema => {
+  try {
+    return localStorage.getItem('tema') === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+};
+
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
+  // Modo día por defecto; la elección del usuario se recuerda en localStorage.
+  const [tema, setTema] = useState<Tema>(leerTema);
+
+  useEffect(() => {
+    if (tema === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    try {
+      localStorage.setItem('tema', tema);
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }, [tema]);
+
   return (
     <div className="app-container">
       <aside className="sidebar">
@@ -101,6 +126,15 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             Consola de Administración
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button
+              className="btn btn-secondary"
+              style={{ padding: '6px 12px', fontSize: '0.85rem' }}
+              onClick={() => setTema(tema === 'dark' ? 'light' : 'dark')}
+              title={tema === 'dark' ? 'Cambiar a modo día' : 'Cambiar a modo noche'}
+            >
+              {tema === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              {tema === 'dark' ? 'Modo día' : 'Modo noche'}
+            </button>
             <span style={{ fontSize: '0.85rem', color: 'var(--success)', backgroundColor: 'var(--success-bg)', padding: '4px 8px', borderRadius: '50px', fontWeight: 'bold' }}>
               Modo Local
             </span>

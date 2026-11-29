@@ -199,7 +199,7 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                     <div style={{ overflowX: 'auto', paddingBottom: '16px' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                             <thead>
-                                <tr style={{ backgroundColor: 'rgba(255,255,255,0.05)' }}>
+                                <tr style={{ backgroundColor: 'var(--overlay-2)' }}>
                                     <th style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', padding: '8px', textAlign: 'left', fontWeight: 600, minWidth: '300px' }}>
                                         Factor intralaboral
                                     </th>
@@ -209,7 +209,7 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                                         </th>
                                     ))}
                                 </tr>
-                                <tr style={{ backgroundColor: 'rgba(255,255,255,0.02)' }}>
+                                <tr style={{ backgroundColor: 'var(--overlay-1)' }}>
                                     <th style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', padding: '4px' }}></th>
                                     {displayedDepartments.map(dept => (
                                         <React.Fragment key={dept}>
@@ -244,7 +244,7 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                                                             ) : (
                                                                 <>
                                                                     <div
-                                                                        style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: getRiskColorValue(cellData.formaA.riskLevel), border: '1px solid rgba(255,255,255,0.1)', flexShrink: 0, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+                                                                        style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: getRiskColorValue(cellData.formaA.riskLevel), border: '1px solid var(--overlay-3)', flexShrink: 0, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
                                                                         title={`${cellData.formaA.riskLevel}: ${cellData.formaA.score.toFixed(1)}`}
                                                                     />
                                                                     {showNumbers && (
@@ -263,7 +263,7 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                                                             ) : (
                                                                 <>
                                                                     <div
-                                                                        style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: getRiskColorValue(cellData.formaB.riskLevel), border: '1px solid rgba(255,255,255,0.1)', flexShrink: 0, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+                                                                        style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: getRiskColorValue(cellData.formaB.riskLevel), border: '1px solid var(--overlay-3)', flexShrink: 0, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
                                                                         title={`${cellData.formaB.riskLevel}: ${cellData.formaB.score.toFixed(1)}`}
                                                                     />
                                                                     {showNumbers && (
@@ -286,23 +286,23 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
 
                     <div style={{ marginTop: '24px', display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center', fontSize: '0.75rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.sinRiesgo.chartColor, border: '1px solid rgba(255,255,255,0.1)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
+                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.sinRiesgo.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
                             <span>Sin riesgo</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.bajo.chartColor, border: '1px solid rgba(255,255,255,0.1)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
+                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.bajo.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
                             <span>Riesgo bajo</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.medio.chartColor, border: '1px solid rgba(255,255,255,0.1)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
+                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.medio.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
                             <span>Riesgo medio</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.alto.chartColor, border: '1px solid rgba(255,255,255,0.1)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
+                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.alto.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
                             <span>Riesgo alto</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.muyAlto.chartColor, border: '1px solid rgba(255,255,255,0.1)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
+                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.muyAlto.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
                             <span>Riesgo muy alto</span>
                         </div>
                     </div>
