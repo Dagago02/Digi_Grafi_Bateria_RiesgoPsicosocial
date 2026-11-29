@@ -1,51 +1,48 @@
-from typing import List, Optional, Any
+from typing import Any, List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models.question import Question
 from app.schemas.question import QuestionResponse
-from app.services.questionnaire_service import seed_questions_from_json, get_questionnaire_structure
+from app.services.questionnaire_service import (
+    ensure_questions_seeded, get_questionnaire_structure, seed_questions_from_json,
+)
 
 router = APIRouter()
 
+
 @router.post("/seed", status_code=status.HTTP_200_OK)
 def seed_questions(db: Session = Depends(get_db)):
-    """
-    Sincroniza y carga todas las preguntas oficiales desde los archivos JSON en /official_data/.
-    """
+    """Sincroniza las preguntas oficiales desde los JSON de /official_data/ (idempotente)."""
     total = seed_questions_from_json(db)
-    return {"message": "Preguntas oficializadas cargadas exitosamente", "total_preguntas": total}
+    return {"message": "Preguntas oficiales cargadas exitosamente", "total_preguntas": total}
+
 
 @router.get("/structure/{forma}", response_model=Any)
 def read_questionnaire_structure(forma: str, db: Session = Depends(get_db)):
-    """
-    Obtiene el cuestionario estructurado (secciones, instrucciones, escala de respuesta y preguntas)
-    inyectando los IDs de base de datos para fácil asociación.
-    """
-    # Ensure database has questions seeded
-    count = db.query(Question).filter(Question.forma == forma).count()
-    if count == 0:
-        seed_questions_from_json(db)
-
+    """Cuestionario estructurado (secciones, instrucciones, escala y preguntas) con los ids de la base."""
+    ensure_questions_seeded(db)
     try:
-        structure = get_questionnaire_structure(forma, db)
-        return structure
+        return get_questionnaire_structure(forma, db)
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
     except FileNotFoundError as fe:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(fe))
 
+
 @router.get("/", response_model=List[QuestionResponse])
 def read_questions(
     forma: Optional[str] = Query(None, description="Filtrar por forma ('A', 'B', 'extralaboral', 'estres', 'datos_generales')"),
-    skip: int = 0,
-    limit: int = 500,
-    db: Session = Depends(get_db)
+    incluir_inactivas: bool = False,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(1000, ge=1, le=10000),
+    db: Session = Depends(get_db),
 ):
     query = db.query(Question)
+    if not incluir_inactivas:
+        query = query.filter(Question.activa.is_(True))
     if forma:
         query = query.filter(Question.forma == forma)
-
-    questions = query.order_by(Question.numero.asc()).offset(skip).limit(limit).all()
-    return questions
+    return query.order_by(Question.forma, Question.numero.asc()).offset(skip).limit(limit).all()

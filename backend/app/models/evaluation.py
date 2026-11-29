@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, CheckConstraint, func
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -16,6 +16,11 @@ class Evaluation(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("estado IN ('activa', 'completada', 'archivada')", name="ck_evaluation_estado"),
+        CheckConstraint("fecha_fin IS NULL OR fecha_inicio IS NULL OR fecha_fin >= fecha_inicio", name="ck_evaluation_fechas"),
+    )
 
     # Relationships
     empresa = relationship("Company", back_populates="evaluaciones")

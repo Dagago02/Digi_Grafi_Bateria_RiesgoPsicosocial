@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Edit, Trash2, X, AlertTriangle, Calendar, Building } from 'lucide-react';
-import api from '../services/api';
+import api, { mensajeError } from '../services/api';
 
 interface Company {
   id: number;
@@ -71,7 +71,7 @@ export const Evaluations: React.FC = () => {
       const response = await api.get('/evaluations/', { params });
       setEvaluations(response.data);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al cargar las evaluaciones.');
+      setError(mensajeError(err, 'Error al cargar las evaluaciones.'));
     } finally {
       setLoading(false);
     }
@@ -126,7 +126,7 @@ export const Evaluations: React.FC = () => {
       setIsModalOpen(false);
       fetchEvaluations();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al guardar la evaluación.');
+      setError(mensajeError(err, 'Error al guardar la evaluación.'));
     }
   };
 
@@ -141,7 +141,7 @@ export const Evaluations: React.FC = () => {
       setSuccess('Evaluación eliminada exitosamente.');
       fetchEvaluations();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al eliminar la evaluación.');
+      setError(mensajeError(err, 'Error al eliminar la evaluación.'));
     }
   };
 
@@ -311,9 +311,9 @@ export const Evaluations: React.FC = () => {
                     <option 
                       key={c.id} 
                       value={c.id}
-                      disabled={!editingEvaluation && (c.estado === 'inactiva' || c.estado === 'archivada')}
+                      disabled={!editingEvaluation && c.estado !== 'activo'}
                     >
-                      {c.nombre} {(c.estado === 'inactiva' || c.estado === 'archivada') ? '(Inactiva/Archivada)' : ''}
+                      {c.nombre} {c.estado !== 'activo' ? '(Inactiva)' : ''}
                     </option>
                   ))}
                 </select>

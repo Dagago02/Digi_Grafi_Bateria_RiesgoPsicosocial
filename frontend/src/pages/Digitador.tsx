@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Save, CheckCircle2, AlertCircle, FileText, User, HelpCircle, ChevronRight, ChevronLeft } from 'lucide-react';
-import api from '../services/api';
+import { ArrowLeft, Save, CheckCircle2, AlertCircle, AlertTriangle, ChevronRight, ChevronLeft } from 'lucide-react';
+import api, { mensajeError } from '../services/api';
 
 interface Participant {
   id: number;
@@ -19,7 +19,7 @@ interface Participant {
 interface Question {
   id: number;
   texto: string;
-  db_id?: number;
+  db_id?: number | null;
   opciones?: any[];
   tipo?: string;
   ayuda?: string;
@@ -48,19 +48,22 @@ interface QuestionnaireStructure {
   nombre: string;
   instrucciones?: string;
   escala_respuesta?: ScaleOption[];
-  escala_respuesta?: ScaleOption[];
   secciones?: Section[];
   preguntas?: Question[];
 }
 
 type QuestionnaireType = 'datos_generales' | 'intralaboral' | 'extralaboral' | 'estres';
 
-function questionDbId(q: Question): number | undefined {
-  return q.db_id ?? q.db_id;
-}
+const ORDEN_TABS: QuestionnaireType[] = ['datos_generales', 'intralaboral', 'extralaboral', 'estres'];
+const NOMBRE_TAB: Record<QuestionnaireType, string> = {
+  datos_generales: 'Datos Generales',
+  intralaboral: 'Intralaboral',
+  extralaboral: 'Extralaboral',
+  estres: 'Estrés',
+};
 
-function questionnaireScale(struct: QuestionnaireStructure): ScaleOption[] | undefined {
-  return struct.escala_respuesta ?? struct.escala_respuesta;
+function questionDbId(q: Question): number | undefined {
+  return q.db_id ?? undefined;
 }
 
 export const Digitador: React.FC = () => {
@@ -78,7 +81,10 @@ export const Digitador: React.FC = () => {
 
   // Map of question_id -> value
   const [answers, setAnswers] = useState<Record<number, string>>({});
-  const [allQuestionsMap, setAllQuestionsMap] = useState<Record<number, Question>>({});
+  // Hay cambios sin guardar (para avisar antes de salir)
+  const [dirty, setDirty] = useState<boolean>(false);
+  // Advertencias del backend (p. ej. la forma no coincide con la pregunta 14 de la ficha)
+  const [advertencias, setAdvertencias] = useState<string[]>([]);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -91,18 +97,36 @@ export const Digitador: React.FC = () => {
     }
   }, [participantId]);
 
+  // Aviso del navegador si se cierra o recarga la pestaña con cambios sin guardar
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+
+  const loadCompletitud = async (id: number) => {
+    try {
+      const res = await api.get(`/participants/${id}/completitud`);
+      setAdvertencias(res.data.advertencias || []);
+    } catch {
+      setAdvertencias([]);
+    }
+  };
+
   const loadData = async (id: number) => {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch Participant
       const partRes = await api.get(`/participants/${id}`);
       const part: Participant = partRes.data;
       setParticipant(part);
 
       const formaIntra = part.tipo_forma || 'A';
 
-      // 2. Fetch Questionnaire Structures
       const [resDG, resIntra, resExtra, resEstres, resAnswers] = await Promise.all([
         api.get('/questions/structure/datos_generales'),
         api.get(`/questions/structure/${formaIntra}`),
@@ -116,14 +140,15 @@ export const Digitador: React.FC = () => {
       setStructExtra(resExtra.data);
       setStructEstres(resEstres.data);
 
-      // Build Map of Answers
       const existingAnswersMap: Record<number, string> = {};
       resAnswers.data.forEach((ans: any) => {
         existingAnswersMap[ans.question_id] = ans.value;
       });
       setAnswers(existingAnswersMap);
+      setDirty(false);
+      loadCompletitud(id);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al cargar información del participante o cuestionarios.');
+      setError(mensajeError(err, 'Error al cargar información del participante o cuestionarios.'));
     } finally {
       setLoading(false);
     }
@@ -134,54 +159,59 @@ export const Digitador: React.FC = () => {
       ...prev,
       [questionId]: value,
     }));
+    setDirty(true);
   };
 
-  const saveAnswers = async (newStatus?: string) => {
-    if (!participant) return;
+  /** Guarda en el backend. Devuelve true si se guardó. */
+  const saveAnswers = async (newStatus?: string): Promise<boolean> => {
+    if (!participant) return false;
     setSaving(true);
     setError(null);
     setSuccess(null);
 
     const answersList = Object.entries(answers).map(([qId, val]) => ({
       question_id: Number(qId),
-      value: val,
+      value: val ?? '',
     }));
 
+    let ok = false;
     try {
       await api.post('/answers/batch', {
         participant_id: participant.id,
         answers: answersList,
         estado_evaluacion: newStatus || (participant.estado_evaluacion === 'completado' ? 'completado' : 'en_progreso'),
       });
-      setSuccess('Respuestas guardadas exitosamente.');
-      if (newStatus) {
-        setParticipant((prev) => prev ? { ...prev, estado_evaluacion: newStatus } : null);
-      }
+      setSuccess(newStatus === 'completado' ? 'Encuesta marcada como completada.' : 'Respuestas guardadas exitosamente.');
+      setDirty(false);
+      ok = true;
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al guardar las respuestas.');
+      // Si el backend guardó las respuestas pero rechazó "completado", el mensaje lo indica
+      const msg = mensajeError(err, 'Error al guardar las respuestas.');
+      setError(msg);
+      if (msg.startsWith('Las respuestas se guardaron')) setDirty(false);
     } finally {
       setSaving(false);
     }
-  };
-
-  const getCurrentStructure = (): QuestionnaireStructure | null => {
-    switch (activeTab) {
-      case 'datos_generales':
-        return structDG;
-      case 'intralaboral':
-        return structIntra;
-      case 'extralaboral':
-        return structExtra;
-      case 'estres':
-        return structEstres;
-      default:
-        return null;
+    // Releer el estado real del participante (el backend decide si queda "completado")
+    try {
+      const partRes = await api.get(`/participants/${participant.id}`);
+      setParticipant(partRes.data);
+    } catch {
+      /* sin conexión: se conserva el estado mostrado */
     }
+    loadCompletitud(participant.id);
+    return ok;
   };
 
-  const currentStruct = getCurrentStructure();
+  const structPorTab: Record<QuestionnaireType, QuestionnaireStructure | null> = {
+    datos_generales: structDG,
+    intralaboral: structIntra,
+    extralaboral: structExtra,
+    estres: structEstres,
+  };
+  const currentStruct = structPorTab[activeTab];
 
-  // Extract applicable questions, filtering out sections that do not apply
+  // Preguntas que aplican (las secciones con filtro "No" no aplican)
   const getApplicableQuestions = (struct: QuestionnaireStructure | null): Question[] => {
     if (!struct) return [];
     if (struct.secciones) {
@@ -190,8 +220,6 @@ export const Digitador: React.FC = () => {
         const hasFilter = !!sec.condicional;
         const filterValue = hasFilter ? answers[sec.condicional!.id_filtro] || '' : '';
         const showQuestions = !hasFilter || filterValue === sec.condicional!.aplica_si;
-        
-        // Include the filter question itself if it exists
         if (hasFilter) {
           applicable.push({
             id: 0,
@@ -200,7 +228,6 @@ export const Digitador: React.FC = () => {
             tipo: sec.condicional!.tipo_filtro,
           });
         }
-
         if (showQuestions) {
           applicable = [...applicable, ...sec.preguntas];
         }
@@ -210,34 +237,42 @@ export const Digitador: React.FC = () => {
     return struct.preguntas || [];
   };
 
-  const activeQuestions = getApplicableQuestions(currentStruct);
-  const answeredActiveCount = activeQuestions.filter((q) => {
+  const estaRespondida = (q: Question) => {
     const qid = questionDbId(q);
-    return qid !== undefined && answers[qid] !== undefined && answers[qid] !== '';
-  }).length;
+    return qid !== undefined && answers[qid] !== undefined && String(answers[qid]).trim() !== '';
+  };
+
+  const activeQuestions = getApplicableQuestions(currentStruct);
+  const answeredActiveCount = activeQuestions.filter(estaRespondida).length;
   const activeProgressPercent = activeQuestions.length > 0 ? Math.round((answeredActiveCount / activeQuestions.length) * 100) : 0;
 
-  const isFullyCompleted = (): boolean => {
-    const structs = [structDG, structIntra, structExtra, structEstres];
-    if (structs.some(s => s === null)) return false;
+  // Resumen de faltantes por sección (para que el digitador sepa qué le falta)
+  const faltantesPorSeccion = ORDEN_TABS.map((tab) => {
+    const pendientes = getApplicableQuestions(structPorTab[tab]).filter((q) => !estaRespondida(q));
+    return { tab, cantidad: pendientes.length, ejemplos: pendientes.slice(0, 8).map((q) => (q.id ? String(q.id) : 'filtro')) };
+  });
+  const isFullyCompleted = (): boolean =>
+    ORDEN_TABS.every((t) => structPorTab[t] !== null) && faltantesPorSeccion.every((f) => f.cantidad === 0);
 
-    for (const struct of structs) {
-      const applicable = getApplicableQuestions(struct);
-      for (const q of applicable) {
-        const qid = questionDbId(q);
-        if (qid !== undefined && (answers[qid] === undefined || answers[qid] === '')) {
-          return false; // Found an unanswered applicable question
-        }
-      }
+  const volver = () => {
+    if (dirty && !window.confirm('Hay cambios sin guardar. ¿Desea salir sin guardar?')) return;
+    navigate('/participants');
+  };
+
+  const irASiguiente = async () => {
+    const idx = ORDEN_TABS.indexOf(activeTab);
+    const ok = await saveAnswers();
+    if (ok && idx < ORDEN_TABS.length - 1) {
+      setActiveTab(ORDEN_TABS[idx + 1]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    return true;
   };
 
   return (
     <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
       {/* Top Header Bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <button className="btn btn-secondary" onClick={() => navigate('/participants')}>
+        <button className="btn btn-secondary" onClick={volver}>
           <ArrowLeft size={18} />
           Volver a Participantes
         </button>
@@ -251,7 +286,7 @@ export const Digitador: React.FC = () => {
             className="btn btn-primary" 
             onClick={() => saveAnswers('completado')} 
             disabled={saving || !isFullyCompleted()}
-            title={!isFullyCompleted() ? "Debe responder todas las preguntas obligatorias" : ""}
+            title={!isFullyCompleted() ? "Debe responder todas las preguntas obligatorias de las 4 secciones" : ""}
           >
             <CheckCircle2 size={18} />
             Marcar como Completado
@@ -263,6 +298,31 @@ export const Digitador: React.FC = () => {
         <div className="alert alert-error">
           <AlertCircle size={20} />
           <span>{error}</span>
+        </div>
+      )}
+
+      {advertencias.map((a, i) => (
+        <div key={i} className="alert alert-error" style={{ backgroundColor: 'rgba(245, 158, 11, 0.12)', borderColor: 'rgba(245, 158, 11, 0.4)', color: '#fbbf24' }}>
+          <AlertTriangle size={20} />
+          <span>{a}</span>
+        </div>
+      ))}
+
+      {!loading && !isFullyCompleted() && (
+        <div style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '8px', backgroundColor: 'rgba(59, 130, 246, 0.08)', color: '#94a3b8', fontSize: '0.88rem' }}>
+          <strong style={{ color: '#cbd5e1' }}>Falta por responder: </strong>
+          {faltantesPorSeccion.filter((f) => f.cantidad > 0).map((f) => (
+            <span key={f.tab} style={{ marginRight: '16px' }}>
+              <button
+                type="button"
+                onClick={() => setActiveTab(f.tab)}
+                style={{ background: 'none', border: 'none', color: '#60a5fa', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+              >
+                {NOMBRE_TAB[f.tab]}
+              </button>
+              : {f.cantidad} (preg. {f.ejemplos.join(', ')}{f.cantidad > f.ejemplos.length ? '…' : ''})
+            </span>
+          ))}
         </div>
       )}
 
@@ -361,7 +421,7 @@ export const Digitador: React.FC = () => {
         </div>
       ) : currentStruct ? (
         <div className="card">
-          <div style={{ marginBottom: '24px', borderBottom: '1px solid var(--border-color)', pb: '16px' }}>
+          <div style={{ marginBottom: '24px', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px' }}>
             <h3 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '8px' }}>{currentStruct.nombre}</h3>
             {currentStruct.instrucciones && (
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.5 }}>
@@ -451,7 +511,7 @@ export const Digitador: React.FC = () => {
                         <QuestionRow
                           key={q.id}
                           question={q}
-                          scale={questionnaireScale(currentStruct)}
+                          scale={currentStruct.escala_respuesta}
                           currentValue={questionDbId(q) ? answers[questionDbId(q)!] || '' : ''}
                           onChange={(val) => questionDbId(q) && handleAnswerChange(questionDbId(q)!, val)}
                         />
@@ -472,7 +532,7 @@ export const Digitador: React.FC = () => {
                 <QuestionRow
                   key={q.id}
                   question={q}
-                  scale={questionnaireScale(currentStruct)}
+                  scale={currentStruct.escala_respuesta}
                   currentValue={questionDbId(q) ? answers[questionDbId(q)!] || '' : ''}
                   onChange={(val) => questionDbId(q) && handleAnswerChange(questionDbId(q)!, val)}
                 />
@@ -497,12 +557,8 @@ export const Digitador: React.FC = () => {
 
             <button
               className="btn btn-primary"
-              onClick={() => {
-                saveAnswers();
-                if (activeTab === 'datos_generales') setActiveTab('intralaboral');
-                else if (activeTab === 'intralaboral') setActiveTab('extralaboral');
-                else if (activeTab === 'extralaboral') setActiveTab('estres');
-              }}
+              onClick={irASiguiente}
+              disabled={saving}
             >
               Guardar y Siguiente
               <ChevronRight size={18} />
@@ -538,6 +594,7 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
     : [];
 
   const isAnswered = currentValue !== undefined && currentValue !== '';
+  const esAnioNacimiento = question.tipo === 'numero' && /nacimiento/i.test(question.texto);
 
   return (
     <div
@@ -556,6 +613,11 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
       {question.ayuda && (
         <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '12px', fontStyle: 'italic' }}>
           💡 {question.ayuda}
+        </div>
+      )}
+      {esAnioNacimiento && (
+        <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '12px', fontStyle: 'italic' }}>
+          💡 Escriba el AÑO de nacimiento (ej. 1985), no la edad.
         </div>
       )}
 
@@ -596,6 +658,9 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
           <input
             type={question.tipo === 'numero' ? 'number' : 'text'}
             className="form-control"
+            min={question.tipo === 'numero' ? (esAnioNacimiento ? 1930 : 0) : undefined}
+            max={esAnioNacimiento ? new Date().getFullYear() - 14 : undefined}
+            step={question.tipo === 'numero' ? 1 : undefined}
             value={currentValue}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Ingrese la respuesta..."

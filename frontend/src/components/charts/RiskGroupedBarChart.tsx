@@ -1,4 +1,4 @@
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList, Cell, Legend } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList, Legend } from 'recharts';
 import { RiskLevelData } from '../../types/dashboard';
 import { riskDataToPercentages } from '../../utils/dashboardUtils';
 import { RISK_LEVELS } from '../../utils/riskColors';
@@ -159,8 +159,8 @@ export const RiskGroupedBarChart = ({
                         />
                         <YAxis tick={{ fontSize: 10 }} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
                         <Tooltip
-                            formatter={(value: number, name: string) => [`${value}%`, RISK_LABELS[name as keyof typeof RISK_LABELS] || name]}
-                            labelFormatter={(label: string, payload: any[]) => payload?.[0]?.payload?.fullName || label}
+                            formatter={(value: any, name: any) => [`${value}%`, RISK_LABELS[name as keyof typeof RISK_LABELS] || name]}
+                            labelFormatter={(label: any, payload: readonly any[]) => payload?.[0]?.payload?.fullName || label}
                             contentStyle={{
                                 backgroundColor: 'hsl(var(--card))',
                                 border: '1px solid hsl(var(--border))',
@@ -176,7 +176,7 @@ export const RiskGroupedBarChart = ({
                             <LabelList
                                 dataKey="muyAlto"
                                 position="top"
-                                formatter={(val: number) => val > 0 ? `${val}%` : ''}
+                                formatter={(val: any) => val > 0 ? `${val}%` : ''}
                                 style={{ fontSize: 8, fill: 'var(--foreground)' }}
                             />
                         </Bar>
@@ -184,7 +184,7 @@ export const RiskGroupedBarChart = ({
                             <LabelList
                                 dataKey="alto"
                                 position="top"
-                                formatter={(val: number) => val > 0 ? `${val}%` : ''}
+                                formatter={(val: any) => val > 0 ? `${val}%` : ''}
                                 style={{ fontSize: 8, fill: 'var(--foreground)' }}
                             />
                         </Bar>
@@ -192,7 +192,7 @@ export const RiskGroupedBarChart = ({
                             <LabelList
                                 dataKey="medio"
                                 position="top"
-                                formatter={(val: number) => val > 0 ? `${val}%` : ''}
+                                formatter={(val: any) => val > 0 ? `${val}%` : ''}
                                 style={{ fontSize: 8, fill: 'var(--foreground)' }}
                             />
                         </Bar>
@@ -200,7 +200,7 @@ export const RiskGroupedBarChart = ({
                             <LabelList
                                 dataKey="bajo"
                                 position="top"
-                                formatter={(val: number) => val > 0 ? `${val}%` : ''}
+                                formatter={(val: any) => val > 0 ? `${val}%` : ''}
                                 style={{ fontSize: 8, fill: 'var(--foreground)' }}
                             />
                         </Bar>
@@ -208,7 +208,7 @@ export const RiskGroupedBarChart = ({
                             <LabelList
                                 dataKey="sinRiesgo"
                                 position="top"
-                                formatter={(val: number) => val > 0 ? `${val}%` : ''}
+                                formatter={(val: any) => val > 0 ? `${val}%` : ''}
                                 style={{ fontSize: 8, fill: 'var(--foreground)' }}
                             />
                         </Bar>

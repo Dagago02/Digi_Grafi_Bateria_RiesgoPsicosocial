@@ -12,18 +12,18 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const [compRes, evalRes, partRes] = await Promise.all([
+        // /participants/count devuelve los totales reales (antes se contaba un listado limitado a 100)
+        const [compRes, evalRes, countRes] = await Promise.all([
           api.get('/companies/'),
           api.get('/evaluations/'),
-          api.get('/participants/'),
+          api.get('/participants/count'),
         ]);
 
         setCompanyCount(compRes.data.length);
         const activeEvals = evalRes.data.filter((e: any) => e.estado === 'activa');
         setEvalCount(activeEvals.length);
-        setParticipantCount(partRes.data.length);
-        const completed = partRes.data.filter((p: any) => p.estado_evaluacion === 'completado');
-        setCompletedCount(completed.length);
+        setParticipantCount(countRes.data.total);
+        setCompletedCount(countRes.data.completados);
       } catch (err) {
         console.error('Error fetching dashboard stats', err);
       } finally {

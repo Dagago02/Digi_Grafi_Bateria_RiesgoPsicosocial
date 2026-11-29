@@ -9,6 +9,7 @@ from app.calculations.intralaboral import (
     BAREMOS_TOTAL_FORMA_A, BAREMOS_TOTAL_FORMA_B
 )
 from app.calculations.risk_levels import classify_risk
+from app.calculations.rounding import round1
 
 def calculate_baremos_por_departamento(evaluation_id: int, db: Session):
     participants = db.query(Participant).filter(
@@ -29,7 +30,7 @@ def calculate_baremos_por_departamento(evaluation_id: int, db: Session):
 
     departments = set()
     for p in participants:
-        dept = (p.area or "No especificado").strip()
+        dept = (p.area or "No especificado").strip() or "No especificado"
         departments.add(dept)
     
     departments = sorted(list(departments))
@@ -45,8 +46,10 @@ def calculate_baremos_por_departamento(evaluation_id: int, db: Session):
             continue
             
         p = part_map[r.participant_id]
-        dept = (p.area or "No especificado").strip()
+        dept = (p.area or "No especificado").strip() or "No especificado"
         forma = p.tipo_forma or 'A'
+        if r.puntaje_transformado is None or r.componente != f"intralaboral_{forma}":
+            continue  # no calculable u obsoleto (de otra forma)
         
         dim = r.nombre_target
         if r.tipo_resultado == "general" and dim == "intralaboral":
@@ -88,7 +91,7 @@ def calculate_baremos_por_departamento(evaluation_id: int, db: Session):
             # Forma A
             a_stats = stats.get(item_name, {}).get(dept, {}).get("A", {"count": 0})
             if a_stats["count"] > 0:
-                avg_a = a_stats["sum"] / a_stats["count"]
+                avg_a = round1(a_stats["sum"] / a_stats["count"])
                 if item_name == total_name:
                     baremos_list = BAREMOS_TOTAL_FORMA_A
                 else:
@@ -102,7 +105,7 @@ def calculate_baremos_por_departamento(evaluation_id: int, db: Session):
             # Forma B
             b_stats = stats.get(item_name, {}).get(dept, {}).get("B", {"count": 0})
             if b_stats["count"] > 0:
-                avg_b = b_stats["sum"] / b_stats["count"]
+                avg_b = round1(b_stats["sum"] / b_stats["count"])
                 if item_name == total_name:
                     baremos_list = BAREMOS_TOTAL_FORMA_B
                 else:

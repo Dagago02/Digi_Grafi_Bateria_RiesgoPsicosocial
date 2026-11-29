@@ -1,4 +1,3 @@
-import React from 'react';
 import { IntralaboralStats, RiskLevelData } from '../types/dashboard';
 import { addRiskData } from '../utils/dashboardUtils';
 import { ConsolidatedRiskChart } from './charts/ConsolidatedRiskChart';

@@ -48,14 +48,19 @@ def init_risk_data(name: str) -> RiskLevelData:
         name=name, muyAlto=0, alto=0, medio=0, bajo=0, sinRiesgo=0, total=0
     )
 
-def add_to_risk(risk_obj: RiskLevelData, level: str):
+def add_to_risk(risk_obj: RiskLevelData, level):
+    """Suma un participante al nivel correspondiente. Los resultados NO calculables (nivel None)
+    no se cuentan; antes caían en "sin riesgo" y maquillaban la distribución."""
+    if not level:
+        return
+    level_lower = level.lower()
     risk_obj.total += 1
-    level_lower = (level or "").lower()
-    if "muy alto" in level_lower: risk_obj.muyAlto += 1
+    if "sin riesgo" in level_lower or level_lower == "muy bajo": risk_obj.sinRiesgo += 1
+    elif "muy alto" in level_lower: risk_obj.muyAlto += 1
     elif "alto" in level_lower: risk_obj.alto += 1
     elif "medio" in level_lower: risk_obj.medio += 1
     elif "bajo" in level_lower: risk_obj.bajo += 1
-    else: risk_obj.sinRiesgo += 1
+    else: risk_obj.total -= 1
 
 def init_extralaboral_stats(suffix: str) -> ExtralaboralStats:
     return ExtralaboralStats(
@@ -188,17 +193,20 @@ def generate_dashboard_stats(participants: list[Participant], all_results: list[
 
     for r in all_results:
         forma = forma_map.get(r.participant_id, 'A')
-        nivel = r.nivel_riesgo or "Sin Riesgo"
+        nivel = r.nivel_riesgo  # None = no calculable (no se cuenta)
+        # Ignorar resultados intralaborales que no son de la forma actual del participante
+        if r.componente in ("intralaboral_A", "intralaboral_B") and r.componente != f"intralaboral_{forma}":
+            continue
 
         # INTRALABORAL
         if r.componente in ["intralaboral_A", "intralaboral_B"] or (r.tipo_resultado == "general" and r.nombre_target == "intralaboral"):
             if r.tipo_resultado == "general":
                 if forma == 'A':
                     add_to_risk(intra.consolidado_A, nivel)
-                    intra.totalFormaA += 1
+                    intra.totalFormaA += 1 if nivel else 0
                 else:
                     add_to_risk(intra.consolidado_B, nivel)
-                    intra.totalFormaB += 1
+                    intra.totalFormaB += 1 if nivel else 0
 
             elif r.tipo_resultado == "dominio":
                 if forma == 'A':
@@ -226,7 +234,7 @@ def generate_dashboard_stats(participants: list[Participant], all_results: list[
             
             if r.tipo_resultado == "general":
                 add_to_risk(target_extra.consolidadoExtralaboral, nivel)
-                if r.participant_id not in extra_counted_participants:
+                if nivel and r.participant_id not in extra_counted_participants:
                     target_extra.total += 1
                     extra_counted_participants.add(r.participant_id)
             elif r.tipo_resultado == "dimension":
@@ -249,7 +257,7 @@ def generate_dashboard_stats(participants: list[Participant], all_results: list[
             
             if r.tipo_resultado == "general":
                 add_to_risk(target_estres.consolidadoEstres, nivel)
-                if r.participant_id not in estres_counted_participants:
+                if nivel and r.participant_id not in estres_counted_participants:
                     target_estres.total += 1
                     estres_counted_participants.add(r.participant_id)
             elif r.tipo_resultado == "dimension":

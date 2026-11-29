@@ -1,45 +1,76 @@
 from datetime import datetime
-from typing import Optional
-from pydantic import BaseModel, ConfigDict, field_validator
+from typing import Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+TipoForma = Literal["A", "B"]
+EstadoParticipante = Literal["pendiente", "en_progreso", "completado"]
+
+
+def _forma_mayuscula(v):
+    if isinstance(v, str):
+        v = v.strip().upper()
+        return v or None
+    return v
+
 
 class ParticipantBase(BaseModel):
-    cedula: str
-    nombres: str
-    apellidos: str
-    sexo: Optional[str] = None  # "M", "F", "Otro"
-    edad: Optional[int] = None
+    cedula: str = Field(..., min_length=1, max_length=30)
+    nombres: str = Field(..., min_length=1, max_length=100)
+    apellidos: str = Field(..., min_length=1, max_length=100)
+    # Los datos demográficos se toman de la Ficha de Datos Generales al digitarla;
+    # se mantienen aquí como opcionales por compatibilidad.
+    sexo: Optional[str] = None
+    edad: Optional[int] = Field(None, ge=14, le=100)
     estado_civil: Optional[str] = None
     nivel_educativo: Optional[str] = None
     cargo: Optional[str] = None
     area: Optional[str] = None
     tipo_contrato: Optional[str] = None
     tiempo_empresa: Optional[str] = None
-    tipo_forma: Optional[str] = None  # "A" o "B"
-    estado_evaluacion: str = "pendiente"  # "pendiente", "en_progreso", "completado"
+    tipo_forma: Optional[TipoForma] = None
+    estado_evaluacion: EstadoParticipante = "pendiente"
 
-    @field_validator("tipo_forma")
+    _forma = field_validator("tipo_forma", mode="before")(_forma_mayuscula)
+
+    @field_validator("cedula", "nombres", "apellidos")
     @classmethod
-    def validate_tipo_forma(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None and v not in ["A", "B"]:
-            raise ValueError("El tipo de forma debe ser 'A' o 'B'")
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("No puede estar vacío")
         return v
 
-    @field_validator("estado_evaluacion")
-    @classmethod
-    def validate_estado_evaluacion(cls, v: str) -> str:
-        valid_states = ["pendiente", "en_progreso", "completado"]
-        if v not in valid_states:
-            raise ValueError(f"El estado de evaluación debe ser uno de {valid_states}")
-        return v
 
 class ParticipantCreate(ParticipantBase):
     empresa_id: int
     evaluacion_id: int
 
+
 class ParticipantUpdate(BaseModel):
-    cedula: Optional[str] = None
-    nombres: Optional[str] = None
-    apellidos: Optional[str] = None
+    cedula: Optional[str] = Field(None, min_length=1, max_length=30)
+    nombres: Optional[str] = Field(None, min_length=1, max_length=100)
+    apellidos: Optional[str] = Field(None, min_length=1, max_length=100)
+    sexo: Optional[str] = None
+    edad: Optional[int] = Field(None, ge=14, le=100)
+    estado_civil: Optional[str] = None
+    nivel_educativo: Optional[str] = None
+    cargo: Optional[str] = None
+    area: Optional[str] = None
+    tipo_contrato: Optional[str] = None
+    tiempo_empresa: Optional[str] = None
+    tipo_forma: Optional[TipoForma] = None
+    estado_evaluacion: Optional[EstadoParticipante] = None
+
+    _forma = field_validator("tipo_forma", mode="before")(_forma_mayuscula)
+
+
+class ParticipantResponse(BaseModel):
+    id: int
+    empresa_id: int
+    evaluacion_id: int
+    cedula: str
+    nombres: str
+    apellidos: str
     sexo: Optional[str] = None
     edad: Optional[int] = None
     estado_civil: Optional[str] = None
@@ -49,19 +80,7 @@ class ParticipantUpdate(BaseModel):
     tipo_contrato: Optional[str] = None
     tiempo_empresa: Optional[str] = None
     tipo_forma: Optional[str] = None
-    estado_evaluacion: Optional[str] = None
-
-    @field_validator("tipo_forma")
-    @classmethod
-    def validate_tipo_forma(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None and v not in ["A", "B"]:
-            raise ValueError("El tipo de forma debe ser 'A' o 'B'")
-        return v
-
-class ParticipantResponse(ParticipantBase):
-    id: int
-    empresa_id: int
-    evaluacion_id: int
+    estado_evaluacion: str
     created_at: datetime
     updated_at: datetime
     empresa_nombre: Optional[str] = None

@@ -1,4 +1,6 @@
-from typing import List, Dict, Any
+import datetime
+from typing import List, Dict
+
 from sqlalchemy.orm import Session
 
 from app.models.participant import Participant
@@ -10,108 +12,110 @@ from app.calculations.intralaboral import calculate_intralaboral
 from app.calculations.extralaboral import calculate_extralaboral
 from app.calculations.estres import calculate_estres
 from app.calculations.risk_levels import classify_risk
+from app.calculations.rounding import transformar
 
 BAREMOS_TOTAL_GENERAL_FORMA_A = [(0.0, 18.8, "Sin riesgo o riesgo despreciable"), (18.9, 24.4, "Riesgo bajo"), (24.5, 29.5, "Riesgo medio"), (29.6, 35.4, "Riesgo alto"), (35.5, 100.0, "Riesgo muy alto")]
 BAREMOS_TOTAL_GENERAL_FORMA_B = [(0.0, 19.9, "Sin riesgo o riesgo despreciable"), (20.0, 24.8, "Riesgo bajo"), (24.9, 29.5, "Riesgo medio"), (29.6, 35.4, "Riesgo alto"), (35.5, 100.0, "Riesgo muy alto")]
 
+
+def collect_answers(participant: Participant, db: Session):
+    """
+    Agrupa las respuestas del participante por cuestionario y número de pregunta.
+
+    - Solo preguntas ACTIVAS (las que ya no están en los JSON oficiales se desactivan en el seed).
+    - Para el intralaboral solo se toman las preguntas de la forma ACTUAL del participante:
+      los números 1..97 existen en ambas formas y antes se mezclaban si se cambiaba de forma.
+    """
+    forma = participant.tipo_forma or "A"
+    rows = (
+        db.query(Answer, Question)
+        .join(Question, Answer.question_id == Question.id)
+        .filter(Answer.participant_id == participant.id, Question.activa.is_(True))
+        .all()
+    )
+    intra: Dict[int, str] = {}
+    extra: Dict[int, str] = {}
+    estres: Dict[int, str] = {}
+    for ans, q in rows:
+        if q.forma == forma:
+            intra[q.numero] = ans.value
+        elif q.forma == "extralaboral":
+            extra[q.numero] = ans.value
+        elif q.forma == "estres":
+            estres[q.numero] = ans.value
+    return intra, extra, estres
+
+
 def calculate_participant_results(participant_id: int, db: Session) -> List[Result]:
     """
-    Procesa todas las respuestas del participante y genera o actualiza los registros de Result.
+    Recalcula TODOS los resultados del participante a partir de sus respuestas originales.
+
+    Los resultados anteriores se borran y se insertan de nuevo dentro de la misma transacción,
+    así no quedan resultados obsoletos (p. ej. dimensiones de Forma A tras cambiar a Forma B).
+    Las dimensiones que no cumplen el mínimo de ítems se guardan con puntajes y nivel en NULL.
     """
-    participant = db.query(Participant).filter(Participant.id == participant_id).first()
+    # Bloquea la fila del participante hasta el commit (PostgreSQL): dos guardados simultáneos del
+    # mismo participante se procesan uno detrás de otro en vez de chocar al borrar/insertar resultados.
+    participant = db.query(Participant).filter(Participant.id == participant_id).with_for_update().first()
     if not participant:
         raise ValueError(f"Participante id {participant_id} no existe")
 
     forma = participant.tipo_forma or "A"
     grupo_ocupacional = 1 if forma == "A" else 2
+    comp_intra = f"intralaboral_{forma}"
 
-    # Fetch stored answers joined with questions
-    db_answers = db.query(Answer).join(Question).filter(Answer.participant_id == participant_id).all()
+    answers_intra, answers_extra, answers_estres = collect_answers(participant, db)
 
-    answers_intra: Dict[int, str] = {}
-    answers_extra: Dict[int, str] = {}
-    answers_estres: Dict[int, str] = {}
-
-    for ans in db_answers:
-        q = ans.pregunta
-        if not q:
-            continue
-        if q.forma in ["A", "B"]:
-            answers_intra[q.numero] = ans.value
-        elif q.forma == "extralaboral":
-            answers_extra[q.numero] = ans.value
-        elif q.forma == "estres":
-            answers_estres[q.numero] = ans.value
-
-    # Run calculations
     res_intra = calculate_intralaboral(answers_intra, forma)
     res_extra = calculate_extralaboral(answers_extra, grupo_ocupacional)
     res_estres = calculate_estres(answers_estres, grupo_ocupacional)
 
-    # Combined Total (Intralaboral + Extralaboral)
-    total_intra_raw = res_intra["total"]["puntaje_bruto"]
-    total_extra_raw = res_extra["total"]["puntaje_bruto"]
-    total_general_raw = total_intra_raw + total_extra_raw
+    # Total general (Intralaboral + Extralaboral): solo si ambos totales son válidos
+    raw_i = res_intra["total"]["puntaje_bruto"]
+    raw_e = res_extra["total"]["puntaje_bruto"]
+    if raw_i is None or raw_e is None:
+        total_general = (None, None, None)
+    else:
+        raw_g = raw_i + raw_e
+        t_g = transformar(raw_g, 616.0 if forma == "A" else 512.0)
+        baremo = BAREMOS_TOTAL_GENERAL_FORMA_A if forma == "A" else BAREMOS_TOTAL_GENERAL_FORMA_B
+        total_general = (raw_g, t_g, classify_risk(t_g, baremo))
 
-    factor_general = 616.0 if forma == "A" else 512.0
-    total_general_trans = round((total_general_raw / factor_general) * 100.0, 1)
-    baremo_gen = BAREMOS_TOTAL_GENERAL_FORMA_A if forma == "A" else BAREMOS_TOTAL_GENERAL_FORMA_B
-    total_general_risk = classify_risk(total_general_trans, baremo_gen)
+    nuevos: List[Result] = []
+    ahora = datetime.datetime.now(datetime.timezone.utc)
 
-    results_to_save = []
+    def add(tipo: str, nombre: str, comp: str, d: dict):
+        nuevos.append(Result(
+            participant_id=participant_id,
+            tipo_resultado=tipo,
+            nombre_target=nombre,
+            componente=comp,
+            puntaje_bruto=d["puntaje_bruto"],
+            puntaje_transformado=d["puntaje_transformado"],
+            nivel_riesgo=d["nivel_riesgo"],
+            algorithm_version=ALGORITHM_VERSION,
+            calculated_at=ahora,
+        ))
 
-    def upsert_res(tipo: str, nom_target: str, comp: str, raw: float, trans: float, risk: str):
-        existing = db.query(Result).filter(
-            Result.participant_id == participant_id,
-            Result.tipo_resultado == tipo,
-            Result.nombre_target == nom_target
-        ).first()
+    for name, d in res_intra["dimensiones"].items():
+        add("dimension", name, comp_intra, d)
+    for name, d in res_intra["dominios"].items():
+        add("dominio", name, comp_intra, d)
+    add("general", "intralaboral", comp_intra, res_intra["total"])
+    for name, d in res_extra["dimensiones"].items():
+        add("dimension", name, "extralaboral", d)
+    add("general", "extralaboral", "extralaboral", res_extra["total"])
+    add("general", "estres", "estres", res_estres["total"])
+    add("general", "total_general", "general", dict(zip(("puntaje_bruto", "puntaje_transformado", "nivel_riesgo"), total_general)))
 
-        if existing:
-            existing.componente = comp
-            existing.puntaje_bruto = raw
-            existing.puntaje_transformado = trans
-            existing.nivel_riesgo = risk
-            existing.algorithm_version = ALGORITHM_VERSION
-            results_to_save.append(existing)
-        else:
-            new_r = Result(
-                participant_id=participant_id,
-                tipo_resultado=tipo,
-                nombre_target=nom_target,
-                componente=comp,
-                puntaje_bruto=raw,
-                puntaje_transformado=trans,
-                nivel_riesgo=risk,
-                algorithm_version=ALGORITHM_VERSION
-            )
-            db.add(new_r)
-            results_to_save.append(new_r)
-
-    # 1. Intralaboral Dimensions & Domains
-    for dim_name, d_val in res_intra["dimensiones"].items():
-        upsert_res("dimension", dim_name, f"intralaboral_{forma}", d_val["puntaje_bruto"], d_val["puntaje_transformado"], d_val["nivel_riesgo"])
-
-    for dom_name, d_val in res_intra["dominios"].items():
-        upsert_res("dominio", dom_name, f"intralaboral_{forma}", d_val["puntaje_bruto"], d_val["puntaje_transformado"], d_val["nivel_riesgo"])
-
-    upsert_res("general", "intralaboral", f"intralaboral_{forma}", res_intra["total"]["puntaje_bruto"], res_intra["total"]["puntaje_transformado"], res_intra["total"]["nivel_riesgo"])
-
-    # 2. Extralaboral Dimensions & Total
-    for dim_name, d_val in res_extra["dimensiones"].items():
-        upsert_res("dimension", dim_name, "extralaboral", d_val["puntaje_bruto"], d_val["puntaje_transformado"], d_val["nivel_riesgo"])
-
-    upsert_res("general", "extralaboral", "extralaboral", res_extra["total"]["puntaje_bruto"], res_extra["total"]["puntaje_transformado"], res_extra["total"]["nivel_riesgo"])
-
-    # 3. Estrés Total
-    upsert_res("general", "estres", "estres", res_estres["total"]["puntaje_bruto"], res_estres["total"]["puntaje_transformado"], res_estres["total"]["nivel_riesgo"])
-
-    # 4. Total General (Intra + Extra)
-    upsert_res("general", "total_general", "general", total_general_raw, total_general_trans, total_general_risk)
-
-    db.commit()
-
-    for r in results_to_save:
-        db.refresh(r)
-
-    return results_to_save
+    try:
+        db.query(Result).filter(Result.participant_id == participant_id).delete(synchronize_session=False)
+        db.add_all(nuevos)
+        db.flush()  # asigna los id
+        for r in nuevos:
+            db.expunge(r)  # conservar los valores tras el commit sin volver a leerlos de la base
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return nuevos

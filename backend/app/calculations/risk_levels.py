@@ -1,18 +1,26 @@
-from typing import Tuple
+from typing import Optional
 
-def classify_risk(score: float, ranges: list[tuple[float, float, str]]) -> str:
+from app.calculations.rounding import round1
+
+NO_CALCULABLE = None  # nivel de riesgo cuando la dimensión no cumple el mínimo de ítems
+
+
+def classify_risk(score: Optional[float], ranges: list[tuple[float, float, str]]) -> Optional[str]:
     """
-    Compara un puntaje transformado (0.0 - 100.0) contra una tabla de rangos [(min, max, nivel), ...]
-    y devuelve la categoría correspondiente.
+    Compara un puntaje transformado (0.0 - 100.0) contra una tabla de rangos [(min, max, nivel), ...].
+    - score None (dimensión no calculable) -> None.
+    - score fuera de 0..100 -> ValueError (el manual dice que indica un error de cálculo).
     """
-    score_rounded = round(score, 1)
+    if score is None:
+        return None
+    score_rounded = round1(score)
+    if score_rounded < 0.0 or score_rounded > 100.0:
+        raise ValueError(f"Puntaje transformado fuera de rango (0-100): {score}")
     for min_val, max_val, level in ranges:
         if min_val <= score_rounded <= max_val:
             return level
-    # Edge fallback: if score slightly above 100 or below 0 due to rounding
-    if score_rounded < ranges[0][0]:
-        return ranges[0][2]
-    return ranges[-1][2]
+    raise ValueError(f"El puntaje {score_rounded} no cae en ningún rango del baremo {ranges}")
+
 
 RISK_INTERPRETATIONS = {
     "Sin riesgo o riesgo despreciable": "Ausencia de riesgo o riesgo tan bajo que no amerita intervención. Objeto de acciones o programas de promoción.",

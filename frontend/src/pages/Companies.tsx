@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Edit, Trash2, X, AlertTriangle } from 'lucide-react';
-import api from '../services/api';
+import api, { mensajeError } from '../services/api';
 
 interface Company {
   id: number;
@@ -43,7 +43,7 @@ export const Companies: React.FC = () => {
       const response = await api.get('/companies/');
       setCompanies(response.data);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al cargar las empresas.');
+      setError(mensajeError(err, 'Error al cargar las empresas.'));
     } finally {
       setLoading(false);
     }
@@ -96,7 +96,7 @@ export const Companies: React.FC = () => {
       setIsModalOpen(false);
       fetchCompanies();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al guardar la empresa.');
+      setError(mensajeError(err, 'Error al guardar la empresa.'));
     }
   };
 
@@ -111,7 +111,7 @@ export const Companies: React.FC = () => {
       setSuccess('Empresa eliminada exitosamente.');
       fetchCompanies();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al eliminar la empresa.');
+      setError(mensajeError(err, 'Error al eliminar la empresa.'));
     }
   };
 

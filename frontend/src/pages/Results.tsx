@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Calculator, BarChart3, AlertTriangle, RefreshCw, CheckCircle2 } from 'lucide-react';
-import api from '../services/api';
+import { Download, AlertTriangle, RefreshCw, CheckCircle2 } from 'lucide-react';
+import api, { mensajeError } from '../services/api';
 import { DashboardResponse } from '../types/dashboard';
 
 // Dashboard Components
@@ -110,7 +110,7 @@ export const Results: React.FC = () => {
       if (err.response?.status === 404) {
         setDashboardStats(null);
       } else {
-        setError(err.response?.data?.detail || 'Error al obtener estadísticas del dashboard.');
+        setError(mensajeError(err, 'Error al obtener estadísticas del dashboard.'));
       }
     } finally {
       setLoading(false);
@@ -123,12 +123,16 @@ export const Results: React.FC = () => {
     setError(null);
     setSuccess(null);
     try {
-      await api.post(`/results/calculate-evaluation/${selectedEvaluation}`);
-      setSuccess('Cálculo finalizado para todos los participantes de la evaluación.');
+      const res = await api.post(`/results/calculate-evaluation/${selectedEvaluation}`);
+      if (res.data?.errores?.length) {
+        setError(`${res.data.message} Participantes con error: ${res.data.errores.map((e: any) => e.participant_id).join(', ')}`);
+      } else {
+        setSuccess(res.data?.message || 'Cálculo finalizado para todos los participantes de la evaluación.');
+      }
       fetchDashboardStats(Number(selectedEvaluation));
       fetchBaremosData(Number(selectedEvaluation));
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al ejecutar cálculo masivo.');
+      setError(mensajeError(err, 'Error al ejecutar cálculo masivo.'));
     } finally {
       setCalculating(false);
     }

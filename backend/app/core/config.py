@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     ALGORITHM_VERSION: str = "1.0.0"
     
     # Database
-    DATABASE_URL: str = "postgresql://postgres:postgres_password_123@db:5432/bateria_db"
+    DATABASE_URL: str = "postgresql+psycopg2://postgres:postgres_password_123@db:5432/bateria_db"
 
     # CORS
     CORS_ORIGINS: Annotated[

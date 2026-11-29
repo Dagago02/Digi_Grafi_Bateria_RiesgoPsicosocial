@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList } from 'recharts';
 import { Maximize2, X } from 'lucide-react';
 import { ChartData } from '../../types/dashboard';
@@ -99,7 +99,7 @@ export const BarChartCard = ({
                     <LabelList
                       dataKey="percentage"
                       position="right"
-                      formatter={(val: number) => `${val}%`}
+                      formatter={(val: any) => `${val}%`}
                       style={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }}
                     />
                     {data.map((_, index) => (
@@ -122,7 +122,7 @@ export const BarChartCard = ({
                       <LabelList
                         dataKey="percentage"
                         position="top"
-                        formatter={(val: number) => `${val}%`}
+                        formatter={(val: any) => `${val}%`}
                         style={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }}
                       />
                     )}
@@ -133,7 +133,7 @@ export const BarChartCard = ({
                 </>
               )}
               <Tooltip
-                formatter={(value: number, name: string, props: any) => [
+                formatter={(value: any, _name: any, props: any) => [
                   `${value} (${props.payload.percentage}%)`,
                   'Cantidad'
                 ]}

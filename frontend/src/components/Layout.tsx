@@ -6,7 +6,6 @@ import {
   ClipboardList, 
   Users, 
   BarChart3, 
-  FileText, 
   Settings,
   Activity,
   FileSpreadsheet

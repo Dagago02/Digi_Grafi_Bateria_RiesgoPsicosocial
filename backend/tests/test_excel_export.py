@@ -53,10 +53,30 @@ def test_excel_export_service(client, db):
             "cedula": "777888999",
             "nombres": "Ana",
             "apellidos": "Martínez",
-            "tipo_forma": "A"
+            "tipo_forma": "A",
         }
     )
     assert part_res.status_code == 201
+    # La API ya no permite crear un participante "completado" sin encuestas; para este test
+    # (que solo revisa la estructura del Excel) se marca directamente en la base.
+    from app.models.participant import Participant
+    p = db.query(Participant).filter(Participant.id == part_res.json()["id"]).first()
+    p.estado_evaluacion = "completado"
+    db.commit()
+
+    # Un participante NO completado no debe aparecer en el Excel (Pendientes.md, punto 4)
+    pend_res = client.post(
+        "/api/v1/participants/",
+        json={
+            "empresa_id": company_id,
+            "evaluacion_id": eval_id,
+            "cedula": "111000111",
+            "nombres": "Pedro",
+            "apellidos": "Pendiente",
+            "tipo_forma": "B",
+        }
+    )
+    assert pend_res.status_code == 201
 
     # Generate Excel via service
     excel_stream = generate_evaluation_excel(eval_id, db)
@@ -65,7 +85,8 @@ def test_excel_export_service(client, db):
     wb = openpyxl.load_workbook(excel_stream)
     sheet = wb.active
     assert sheet.title == "Resultados Batería"
-    assert sheet.max_row >= 2  # Header + 1 participant row
+    assert sheet.max_row == 2  # Header + solo el participante completado
+    assert sheet.cell(row=2, column=3).value == "777888999"
     headers = [cell.value for cell in list(sheet.rows)[0]]
     assert "Número de identificación" in headers
     assert "PUNTAJE TOTAL GENERAL (nivel de riesgo)" in headers

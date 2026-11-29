@@ -1,6 +1,7 @@
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from app.calculations.risk_levels import classify_risk
-from app.calculations.likert import likert_frequency_0_4
+from app.calculations.likert import likert_frequency_0_4, fold
+from app.calculations.rounding import transformar
 
 # --- FORMA A CONFIGURATION ---
 
@@ -11,16 +12,16 @@ INVERSE_ITEMS_FORMA_A = {
 }
 
 DIMENSIONS_FORMA_A = [
-    {"name": "Características del liderazgo", "items": list(range(63, 76)), "factor": 52},
-    {"name": "Relaciones sociales en el trabajo", "items": list(range(76, 90)), "factor": 56},
+    {"name": "Características del liderazgo", "items": list(range(63, 76)), "factor": 52, "max_faltantes": 1},
+    {"name": "Relaciones sociales en el trabajo", "items": list(range(76, 90)), "factor": 56, "max_faltantes": 1},
     {"name": "Retroalimentación del desempeño", "items": list(range(90, 95)), "factor": 20},
-    {"name": "Relación con los colaboradores", "items": list(range(115, 124)), "factor": 36},
+    {"name": "Relación con los colaboradores", "items": list(range(115, 124)), "factor": 36, "max_faltantes": 1},
     {"name": "Claridad de rol", "items": list(range(53, 60)), "factor": 28},
     {"name": "Capacitación", "items": list(range(60, 63)), "factor": 12},
     {"name": "Participación y manejo del cambio", "items": list(range(48, 52)), "factor": 16},
     {"name": "Oportunidades para el uso y desarrollo de habilidades y conocimientos", "items": list(range(39, 43)), "factor": 16},
     {"name": "Control y autonomía sobre el trabajo", "items": list(range(44, 47)), "factor": 12},
-    {"name": "Demandas ambientales y de esfuerzo físico", "items": list(range(1, 13)), "factor": 48},
+    {"name": "Demandas ambientales y de esfuerzo físico", "items": list(range(1, 13)), "factor": 48, "max_faltantes": 1},
     {"name": "Demandas emocionales", "items": list(range(106, 115)), "factor": 36},
     {"name": "Demandas cuantitativas", "items": [13, 14, 15, 32, 43, 47], "factor": 24},
     {"name": "Influencia del trabajo sobre el entorno extralaboral", "items": list(range(35, 39)), "factor": 16},
@@ -78,15 +79,15 @@ INVERSE_ITEMS_FORMA_B = {
 }
 
 DIMENSIONS_FORMA_B = [
-    {"name": "Características del liderazgo", "items": list(range(49, 62)), "factor": 52},
-    {"name": "Relaciones sociales en el trabajo", "items": list(range(62, 74)), "factor": 48},
+    {"name": "Características del liderazgo", "items": list(range(49, 62)), "factor": 52, "max_faltantes": 1},
+    {"name": "Relaciones sociales en el trabajo", "items": list(range(62, 74)), "factor": 48, "max_faltantes": 1},
     {"name": "Retroalimentación del desempeño", "items": list(range(74, 79)), "factor": 20},
     {"name": "Claridad de rol", "items": list(range(41, 46)), "factor": 20},
     {"name": "Capacitación", "items": list(range(46, 49)), "factor": 12},
     {"name": "Participación y manejo del cambio", "items": list(range(38, 41)), "factor": 12},
     {"name": "Oportunidades para el uso y desarrollo de habilidades y conocimientos", "items": list(range(29, 33)), "factor": 16},
     {"name": "Control y autonomía sobre el trabajo", "items": list(range(34, 37)), "factor": 12},
-    {"name": "Demandas ambientales y de esfuerzo físico", "items": list(range(1, 13)), "factor": 48},
+    {"name": "Demandas ambientales y de esfuerzo físico", "items": list(range(1, 13)), "factor": 48, "max_faltantes": 1},
     {"name": "Demandas emocionales", "items": list(range(89, 98)), "factor": 36},
     {"name": "Demandas cuantitativas", "items": [13, 14, 15], "factor": 12},
     {"name": "Influencia del trabajo sobre el entorno extralaboral", "items": list(range(25, 29)), "factor": 16},
@@ -132,27 +133,48 @@ BAREMOS_DOMINIOS_FORMA_B = {
 BAREMOS_TOTAL_FORMA_B = [(0.0, 20.6, "Sin riesgo o riesgo despreciable"), (20.7, 26.0, "Riesgo bajo"), (26.1, 31.2, "Riesgo medio"), (31.3, 38.7, "Riesgo alto"), (38.8, 100.0, "Riesgo muy alto")]
 
 
-def score_item(forma: str, q_num: int, val_str: str) -> int:
+# Preguntas filtro (número con que se guardan en la tabla questions)
+FILTRO_CLIENTES = {"A": 90106, "B": 90089}
+FILTRO_JEFE = {"A": 90115}
+
+
+def score_item(forma: str, q_num: int, val_str) -> Optional[int]:
     """
-    Convierte una respuesta dada ("Siempre", "Casi siempre", "Algunas veces", "Casi nunca", "Nunca" o "0".."4")
-    en su valor entero según la dirección del ítem (directo vs inverso).
+    Convierte una respuesta ("Siempre", ..., "Nunca" o "0".."4") en su puntaje según la dirección
+    del ítem (Tabla 21/22). Devuelve None si la respuesta falta o no es válida (dato perdido).
     """
     raw_val = likert_frequency_0_4(val_str)
-
+    if raw_val is None:
+        return None
     inverse_set = INVERSE_ITEMS_FORMA_A if forma == "A" else INVERSE_ITEMS_FORMA_B
+    # Inverso: Siempre=4 ... Nunca=0 ; Directo: Siempre=0 ... Nunca=4
+    return raw_val if q_num in inverse_set else 4 - raw_val
 
-    if q_num in inverse_set:
-        # Inverso: Siempre=4, Casi siempre=3, Algunas veces=2, Casi nunca=1, Nunca=0
-        return raw_val
-    else:
-        # Directo: Siempre=0, Casi siempre=1, Algunas veces=2, Casi nunca=3, Nunca=4
-        return 4 - raw_val
+
+def _filtro_es_no(answers_map: Dict[int, str], filtro_id: Optional[int]) -> bool:
+    if filtro_id is None:
+        return False
+    return fold(answers_map.get(filtro_id, "") or "") == "no"
+
+
+def _resultado(raw, factor, baremo) -> Dict[str, Any]:
+    if raw is None:
+        return {"puntaje_bruto": None, "puntaje_transformado": None, "nivel_riesgo": None}
+    t = transformar(raw, factor)
+    return {"puntaje_bruto": raw, "puntaje_transformado": t, "nivel_riesgo": classify_risk(t, baremo)}
 
 
 def calculate_intralaboral(answers_map: Dict[int, str], forma: str) -> Dict[str, Any]:
     """
-    Calcula los puntajes brutos, transformados y niveles de riesgo de Intralaboral (Forma A o B).
-    answers_map es un diccionario {numero_de_pregunta: valor_respuesta}.
+    Calcula puntajes brutos, transformados y niveles de riesgo del Intralaboral (Forma A o B).
+    answers_map = {numero_de_pregunta: valor_respuesta}; los filtros van con su número (90106, ...).
+
+    Reglas del manual (sección 0 del .md):
+    - Ítem sin respuesta o con valor no válido = dato perdido.
+    - Cada dimensión admite como máximo `max_faltantes` ítems perdidos (0 salvo las indicadas);
+      si se supera, la dimensión NO se calcula (puntajes None), ni su dominio, ni el total.
+      Con 1 faltante tolerado, el bruto es la suma de los ítems respondidos.
+    - Filtro respondido "No" -> la dimensión vale 0 automáticamente (no es dato perdido).
     """
     dimensions_def = DIMENSIONS_FORMA_A if forma == "A" else DIMENSIONS_FORMA_B
     domains_def = DOMAINS_FORMA_A if forma == "A" else DOMAINS_FORMA_B
@@ -161,79 +183,30 @@ def calculate_intralaboral(answers_map: Dict[int, str], forma: str) -> Dict[str,
     baremo_total = BAREMOS_TOTAL_FORMA_A if forma == "A" else BAREMOS_TOTAL_FORMA_B
     total_factor = 492 if forma == "A" else 388
 
-    dimension_results = {}
-    dim_raw_sums = {}
+    dimension_results: Dict[str, Dict[str, Any]] = {}
+    dim_raw_sums: Dict[str, Optional[int]] = {}
 
     for dim in dimensions_def:
         dim_name = dim["name"]
-        items = dim["items"]
-        factor = dim["factor"]
-
-        if dim_name == "Demandas emocionales":
-            filtro_id = 90106 if forma == "A" else 90089
-            filtro_ans = answers_map.get(filtro_id, "").strip().lower()
-            if filtro_ans == "no":
-                dim_raw_sums[dim_name] = 0
-                dimension_results[dim_name] = {
-                    "puntaje_bruto": 0,
-                    "puntaje_transformado": 0.0,
-                    "nivel_riesgo": "Sin riesgo o riesgo despreciable"
-                }
-                continue
-
-        if forma == "A" and dim_name == "Relación con los colaboradores":
-            filtro_id = 90115
-            filtro_ans = answers_map.get(filtro_id, "").strip().lower()
-            if filtro_ans == "no":
-                dim_raw_sums[dim_name] = 0
-                dimension_results[dim_name] = {
-                    "puntaje_bruto": 0,
-                    "puntaje_transformado": 0.0,
-                    "nivel_riesgo": "Sin riesgo o riesgo despreciable"
-                }
-                continue
-
-        raw_sum = 0
-        for item_num in items:
-            ans_val = answers_map.get(item_num, "Nunca")
-            raw_sum += score_item(forma, item_num, ans_val)
-
-        dim_raw_sums[dim_name] = raw_sum
-        score_trans = round((raw_sum / factor) * 100.0, 1) if factor > 0 else 0.0
-        risk_level = classify_risk(score_trans, baremos_dims[dim_name])
-
-        dimension_results[dim_name] = {
-            "puntaje_bruto": raw_sum,
-            "puntaje_transformado": score_trans,
-            "nivel_riesgo": risk_level
-        }
+        if (dim_name == "Demandas emocionales" and _filtro_es_no(answers_map, FILTRO_CLIENTES.get(forma))) or            (dim_name == "Relación con los colaboradores" and _filtro_es_no(answers_map, FILTRO_JEFE.get(forma))):
+            raw = 0
+        else:
+            puntajes = [score_item(forma, i, answers_map.get(i)) for i in dim["items"]]
+            faltantes = sum(1 for p in puntajes if p is None)
+            raw = None if faltantes > dim.get("max_faltantes", 0) else sum(p for p in puntajes if p is not None)
+        dim_raw_sums[dim_name] = raw
+        dimension_results[dim_name] = _resultado(raw, dim["factor"], baremos_dims[dim_name])
 
     domain_results = {}
     for dom in domains_def:
-        dom_name = dom["name"]
-        dom_dims = dom["dimensions"]
-        factor = dom["factor"]
+        valores = [dim_raw_sums[d] for d in dom["dimensions"]]
+        raw = None if any(v is None for v in valores) else sum(valores)
+        domain_results[dom["name"]] = _resultado(raw, dom["factor"], baremos_doms[dom["name"]])
 
-        dom_raw_sum = sum(dim_raw_sums[d] for d in dom_dims if d in dim_raw_sums)
-        score_trans = round((dom_raw_sum / factor) * 100.0, 1) if factor > 0 else 0.0
-        risk_level = classify_risk(score_trans, baremos_doms[dom_name])
-
-        domain_results[dom_name] = {
-            "puntaje_bruto": dom_raw_sum,
-            "puntaje_transformado": score_trans,
-            "nivel_riesgo": risk_level
-        }
-
-    total_raw = sum(dim_raw_sums.values())
-    total_trans = round((total_raw / total_factor) * 100.0, 1)
-    total_risk = classify_risk(total_trans, baremo_total)
-
+    valores = list(dim_raw_sums.values())
+    total_raw = None if any(v is None for v in valores) else sum(valores)
     return {
         "dimensiones": dimension_results,
         "dominios": domain_results,
-        "total": {
-            "puntaje_bruto": total_raw,
-            "puntaje_transformado": total_trans,
-            "nivel_riesgo": total_risk
-        }
+        "total": _resultado(total_raw, total_factor, baremo_total),
     }

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, UniqueConstraint, func, Index
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, UniqueConstraint, CheckConstraint, func, Index
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -39,6 +39,8 @@ class Participant(Base):
     __table_args__ = (
         UniqueConstraint("cedula", "evaluacion_id", name="uq_participant_cedula_evaluacion"),
         Index("ix_participant_empresa_evaluacion", "empresa_id", "evaluacion_id"),
+        CheckConstraint("estado_evaluacion IN ('pendiente', 'en_progreso', 'completado')", name="ck_participant_estado"),
+        CheckConstraint("tipo_forma IS NULL OR tipo_forma IN ('A', 'B')", name="ck_participant_forma"),
     )
 
     # Relationships

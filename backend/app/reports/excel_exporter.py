@@ -6,7 +6,28 @@ from sqlalchemy.orm import Session
 from app.models.evaluation import Evaluation
 from app.models.participant import Participant
 from app.models.result import Result
-from app.calculations.calculator import calculate_participant_results
+from collections import defaultdict
+
+from app.models.answer import Answer
+from app.models.question import Question
+
+
+def _num(value):
+    """Convierte respuestas numéricas de la ficha a número para Excel ('' si no hay)."""
+    if value is None or value == "":
+        return ""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return value
+
+
+def _ciudad_depto(value):
+    """La ficha guarda 'Ciudad, Departamento' en un solo campo; se separa por la primera coma."""
+    if not value:
+        return "", ""
+    partes = [p.strip() for p in str(value).split(",", 1)]
+    return partes[0], (partes[1] if len(partes) > 1 else "")
 
 def generate_evaluation_excel(evaluation_id: int, db: Session) -> io.BytesIO:
     """
@@ -161,43 +182,60 @@ def generate_evaluation_excel(evaluation_id: int, db: Session) -> io.BytesIO:
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
+    # Respuestas de la Ficha de Datos Generales de todos los participantes (una sola consulta)
+    ficha = defaultdict(dict)
+    if participants:
+        rows = (db.query(Answer.participant_id, Question.numero, Answer.value)
+                .join(Question, Answer.question_id == Question.id)
+                .filter(Answer.participant_id.in_([p.id for p in participants]),
+                        Question.forma == "datos_generales", Question.activa.is_(True)))
+        for pid, numero, value in rows:
+            ficha[pid][numero] = value
+
+    fecha = evaluation.fecha_inicio or (evaluation.created_at.date() if evaluation.created_at else None)
+
     for part in participants:
-        try:
-            calculate_participant_results(part.id, db)
-        except Exception as e:
-            print(f"Error procesando resultados para {part.id}: {e}")
-
+        # Los resultados se calculan al guardar las respuestas; aquí solo se leen (antes se
+        # recalculaba a cada participante en cada exportación).
         results_list = db.query(Result).filter(Result.participant_id == part.id).all()
-        res_map = {(r.tipo_resultado, r.nombre_target): r for r in results_list}
+        res_map = {(r.tipo_resultado, r.nombre_target): r for r in results_list
+                   if r.componente in (None, "extralaboral", "estres", "general", f"intralaboral_{part.tipo_forma or 'A'}")}
 
-        is_forma_a = (part.tipo_forma == "A")
+        is_forma_a = (part.tipo_forma or "A") == "A"
+        f = ficha.get(part.id, {})
+        res_ciudad, res_depto = _ciudad_depto(f.get(7))
+        tra_ciudad, tra_depto = _ciudad_depto(f.get(11))
 
         row = [
-            evaluation.created_at.strftime("%d/%m/%Y") if evaluation.created_at else "",
-            evaluation.fecha_inicio.year if evaluation.fecha_inicio else 2026,
+            fecha.strftime("%d/%m/%Y") if fecha else "",
+            fecha.year if fecha else "",
             part.cedula,
-            f"{part.nombres} {part.apellidos}",
-            part.sexo or "",
-            (2026 - part.edad) if part.edad else "",
-            part.estado_civil or "",
-            part.nivel_educativo or "",
-            part.cargo or "",
-            "Bogotá", "Cundinamarca",
-            3, "Propia", 1, "Bogotá", "Cundinamarca",
-            part.tiempo_empresa or "",
-            part.cargo or "",
-            "Profesional, analista, técnico especializado" if is_forma_a else "Auxiliar, asistente administrativo",
-            part.tiempo_empresa or "",
-            part.area or "",
-            part.tipo_contrato or "Término indefinido",
-            8, "Fijo"
+            f.get(1) or f"{part.nombres} {part.apellidos}",
+            f.get(2) or part.sexo or "",
+            _num(f.get(3)),
+            f.get(4) or part.estado_civil or "",
+            f.get(5) or part.nivel_educativo or "",
+            f.get(6) or "",
+            res_ciudad, res_depto,
+            _num(f.get(8)), f.get(9) or "", _num(f.get(10)),
+            tra_ciudad, tra_depto,
+            _num(f.get(12)),
+            f.get(13) or part.cargo or "",
+            f.get(14) or "",
+            _num(f.get(15)),
+            f.get(16) or part.area or "",
+            f.get(17) or part.tipo_contrato or "",
+            _num(f.get(18)),
+            f.get(19) or "",
         ]
 
         def get_sr(tipo: str, nom: str):
             r = res_map.get((tipo, nom))
-            if r:
-                return r.puntaje_transformado, r.nivel_riesgo
-            return None, None
+            if r is None:
+                return None, None
+            if r.puntaje_transformado is None:
+                return None, "No calculable"
+            return r.puntaje_transformado, r.nivel_riesgo
 
         # Forma A Items
         forma_a_items = [

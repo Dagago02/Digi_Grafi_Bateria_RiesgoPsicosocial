@@ -1,5 +1,4 @@
 import React from 'react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { StressStats, RiskLevelData } from '../types/dashboard';
 import { RiskGroupedBarChart } from './charts/RiskGroupedBarChart';
 import { ConsolidatedRiskChart } from './charts/ConsolidatedRiskChart';

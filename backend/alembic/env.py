@@ -19,8 +19,8 @@ config = context.config
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+if config.config_file_name is not None and not config.attributes.get("skip_logging_config"):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # add your model's DeclarativeMeta to be here for any autogenerate support
 target_metadata = Base.metadata
@@ -37,7 +37,7 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = settings.DATABASE_URL
+    url = config.get_main_option("sqlalchemy.url") or settings.DATABASE_URL
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -58,7 +58,8 @@ def run_migrations_online() -> None:
     """
     # Override sqlalchemy.url with value from environment/settings
     configuration = config.get_section(config.config_ini_section) or {}
-    configuration["sqlalchemy.url"] = settings.DATABASE_URL
+    # Una URL explícita (p. ej. desde app/db/migrate.py o los tests) tiene prioridad sobre la de settings
+    configuration["sqlalchemy.url"] = config.get_main_option("sqlalchemy.url") or settings.DATABASE_URL
     
     connectable = engine_from_config(
         configuration,

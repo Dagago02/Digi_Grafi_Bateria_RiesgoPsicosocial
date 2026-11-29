@@ -1,6 +1,7 @@
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from app.calculations.risk_levels import classify_risk
 from app.calculations.likert import likert_frequency_0_3
+from app.calculations.rounding import transformar, round1
 
 GROUP_A_ITEMS = {1, 2, 3, 9, 13, 14, 15, 23, 24}
 GROUP_B_ITEMS = {4, 5, 6, 10, 11, 16, 17, 18, 19, 25, 26, 27, 28}
@@ -22,54 +23,40 @@ BAREMOS_ESTRES_GRUPO2 = [
     (23.5, 100.0, "Muy alto")
 ]
 
-def score_item_estres(q_num: int, val_str: str) -> float:
+def score_item_estres(q_num: int, val_str) -> Optional[float]:
+    """Puntaje 0-9 / 0-6 / 0-3 según el grupo del ítem (Tabla 4). None si falta o no es válido."""
     raw = likert_frequency_0_3(val_str)
-
-    if q_num in GROUP_A_ITEMS:
-        # 3->9, 2->6, 1->3, 0->0
+    if raw is None:
+        return None
+    if q_num in GROUP_A_ITEMS:      # Siempre 9, Casi siempre 6, A veces 3, Nunca 0
         return float(raw * 3)
-    elif q_num in GROUP_B_ITEMS:
-        # 3->6, 2->4, 1->2, 0->0
+    if q_num in GROUP_B_ITEMS:      # 6, 4, 2, 0
         return float(raw * 2)
-    else: # GROUP C
-        # 3->3, 2->2, 1->1, 0->0
-        return float(raw * 1)
+    return float(raw)               # Grupo C: 3, 2, 1, 0
+
 
 def calculate_estres(answers_map: Dict[int, str], grupo_ocupacional: int = 1) -> Dict[str, Any]:
     """
-    Calcula el puntaje de Estrés mediante la fórmula de promedios ponderados por bloque:
-    a = promedio(1..8) * 4
-    b = promedio(9..12) * 3
-    c = promedio(13..22) * 2
-    d = promedio(23..31) * 1
-    Total Bruto = a + b + c + d
-    Puntaje Transformado = (Total Bruto / 61.16) * 100
+    Puntaje de Estrés con promedios ponderados por bloque:
+      a = promedio(1..8)*4, b = promedio(9..12)*3, c = promedio(13..22)*2, d = promedio(23..31)*1
+      Bruto = a+b+c+d ; Transformado = Bruto / 61.16 * 100
+    Requiere los 31 ítems respondidos; si falta alguno el puntaje no se calcula (None).
     """
-    scores = {}
-    for q_num in range(1, 32):
-        val_str = answers_map.get(q_num, "Nunca")
-        scores[q_num] = score_item_estres(q_num, val_str)
+    scores = {q: score_item_estres(q, answers_map.get(q)) for q in range(1, 32)}
+    if any(v is None for v in scores.values()):
+        return {"total": {"puntaje_bruto": None, "puntaje_transformado": None, "nivel_riesgo": None}}
 
-    block_1_8 = [scores[i] for i in range(1, 9)]
-    block_9_12 = [scores[i] for i in range(9, 13)]
-    block_13_22 = [scores[i] for i in range(13, 23)]
-    block_23_31 = [scores[i] for i in range(23, 32)]
+    def promedio(a: int, b: int) -> float:
+        vals = [scores[i] for i in range(a, b + 1)]
+        return sum(vals) / len(vals)
 
-    a = (sum(block_1_8) / len(block_1_8)) * 4.0
-    b = (sum(block_9_12) / len(block_9_12)) * 3.0
-    c = (sum(block_13_22) / len(block_13_22)) * 2.0
-    d = (sum(block_23_31) / len(block_23_31)) * 1.0
-
-    raw_total = a + b + c + d
-    trans_total = round((raw_total / 61.16) * 100.0, 1)
-
+    raw_total = promedio(1, 8) * 4.0 + promedio(9, 12) * 3.0 + promedio(13, 22) * 2.0 + promedio(23, 31) * 1.0
+    trans_total = transformar(raw_total, 61.16)
     baremos = BAREMOS_ESTRES_GRUPO1 if grupo_ocupacional == 1 else BAREMOS_ESTRES_GRUPO2
-    risk_level = classify_risk(trans_total, baremos)
-
     return {
         "total": {
             "puntaje_bruto": round(raw_total, 2),
             "puntaje_transformado": trans_total,
-            "nivel_riesgo": risk_level
+            "nivel_riesgo": classify_risk(trans_total, baremos),
         }
     }

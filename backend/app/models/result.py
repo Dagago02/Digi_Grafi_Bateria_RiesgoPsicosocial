@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, func, Index
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, UniqueConstraint, func, Index
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -28,13 +28,15 @@ class Result(Base):
     puntaje_bruto = Column(Float, nullable=True)
     puntaje_transformado = Column(Float, nullable=True)
     percentil = Column(Float, nullable=True)
-    nivel_riesgo = Column(String, nullable=True)      # "sin_riesgo", "bajo", "medio", "alto"
+    nivel_riesgo = Column(String, nullable=True)      # Texto oficial del baremo; NULL = no calculable (faltan ítems)
 
     algorithm_version = Column(String, nullable=False, default="1.0.0")
     calculated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     __table_args__ = (
         Index("ix_result_participant_tipo", "participant_id", "tipo_resultado", "nombre_target"),
+        # Un solo resultado por participante/componente/tipo/nombre: evita duplicados y resultados obsoletos
+        UniqueConstraint("participant_id", "componente", "tipo_resultado", "nombre_target", name="uq_result_participant_target"),
     )
 
     # Relationships

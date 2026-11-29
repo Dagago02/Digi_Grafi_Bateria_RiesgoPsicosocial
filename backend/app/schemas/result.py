@@ -8,9 +8,10 @@ class ResultResponse(BaseModel):
     tipo_resultado: str
     nombre_target: Optional[str] = None
     componente: Optional[str] = None
-    puntaje_bruto: float
-    puntaje_transformado: float
-    nivel_riesgo: str
+    # None = no calculable (faltan respuestas, según las reglas de invalidación del manual)
+    puntaje_bruto: Optional[float] = None
+    puntaje_transformado: Optional[float] = None
+    nivel_riesgo: Optional[str] = None
     algorithm_version: str
     calculated_at: datetime
 

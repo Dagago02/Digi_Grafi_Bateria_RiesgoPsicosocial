@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, func
+from sqlalchemy import Column, Integer, String, DateTime, CheckConstraint, func
 from sqlalchemy.orm import relationship
 from app.db.session import Base
 
@@ -15,6 +15,10 @@ class Company(Base):
     
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("estado IN ('activo', 'inactivo')", name="ck_company_estado"),
+    )
 
     # Relationships
     evaluaciones = relationship("Evaluation", back_populates="empresa")

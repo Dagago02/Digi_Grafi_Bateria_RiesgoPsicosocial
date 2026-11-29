@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts';
 import { Maximize2, X } from 'lucide-react';
 import { ChartData } from '../../types/dashboard';
@@ -30,7 +30,7 @@ export const PieChartCard = ({
   const [isExpanded, setIsExpanded] = useState(false);
   const filteredData = data.filter(item => item.value > 0);
 
-  const renderLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }: any) => {
+  const renderLabel = ({ cx, cy, midAngle, outerRadius, percent }: any) => {
     const RADIAN = Math.PI / 180;
     const radius = outerRadius + 12;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
@@ -112,7 +112,7 @@ export const PieChartCard = ({
               </Pie>
 
               <Tooltip
-                formatter={(value: number, name: string) => [value, name]}
+                formatter={(value: any, name: any) => [value, name]}
                 contentStyle={{
                   backgroundColor: 'hsl(var(--card))',
                   border: '1px solid hsl(var(--border))',

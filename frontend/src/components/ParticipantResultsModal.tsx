@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { X, AlertTriangle, Eye, EyeOff } from 'lucide-react';
-import api from '../services/api';
+import api, { mensajeError } from '../services/api';
 
 interface ResultItem {
   id: number;
   tipo_resultado: string;
   nombre_target: string;
-  puntaje_bruto: number;
-  puntaje_transformado: number;
-  nivel_riesgo: string;
+  puntaje_bruto: number | null;
+  puntaje_transformado: number | null;
+  nivel_riesgo: string | null;
 }
 
 interface ParticipantResultsSummary {
@@ -96,7 +96,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
       const res = await api.get(`/results/participant/${participantId}`);
       setSummary(res.data);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al obtener los resultados individuales.');
+      setError(mensajeError(err, 'Error al obtener los resultados individuales.'));
     } finally {
       setLoading(false);
     }
@@ -104,6 +104,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
 
   const getRiskBadgeClass = (risk: string) => {
     const r = (risk || '').toLowerCase();
+    if (!r) return 'badge-inactive'; // no calculable
     if (r.includes('sin riesgo') || r.includes('muy bajo')) return 'badge-success';
     if (r.includes('bajo')) return 'badge-active';
     if (r.includes('medio')) return 'badge-warning';
@@ -112,6 +113,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
 
   const getRiskColor = (risk: string) => {
     const r = (risk || '').toLowerCase();
+    if (!r) return '#64748b'; // no calculable
     if (r.includes('sin riesgo') || r.includes('muy bajo')) return '#10b981';
     if (r.includes('bajo')) return '#3b82f6';
     if (r.includes('medio')) return '#f59e0b';
@@ -172,7 +174,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                         {genResult?.puntaje_transformado ?? '-'}
                       </div>
                       <span className={`badge ${getRiskBadgeClass(genResult?.nivel_riesgo || '')}`} style={{ marginTop: '6px' }}>
-                        {genResult?.nivel_riesgo || 'N/A'}
+                        {genResult?.nivel_riesgo || 'No calculable'}
                       </span>
                     </div>
 
@@ -182,7 +184,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                         {intraResult?.puntaje_transformado ?? '-'}
                       </div>
                       <span className={`badge ${getRiskBadgeClass(intraResult?.nivel_riesgo || '')}`} style={{ marginTop: '6px' }}>
-                        {intraResult?.nivel_riesgo || 'N/A'}
+                        {intraResult?.nivel_riesgo || 'No calculable'}
                       </span>
                     </div>
 
@@ -192,7 +194,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                         {extraResult?.puntaje_transformado ?? '-'}
                       </div>
                       <span className={`badge ${getRiskBadgeClass(extraResult?.nivel_riesgo || '')}`} style={{ marginTop: '6px' }}>
-                        {extraResult?.nivel_riesgo || 'N/A'}
+                        {extraResult?.nivel_riesgo || 'No calculable'}
                       </span>
                     </div>
 
@@ -202,7 +204,7 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                         {estresResult?.puntaje_transformado ?? '-'}
                       </div>
                       <span className={`badge ${getRiskBadgeClass(estresResult?.nivel_riesgo || '')}`} style={{ marginTop: '6px' }}>
-                        {estresResult?.nivel_riesgo || 'N/A'}
+                        {estresResult?.nivel_riesgo || 'No calculable'}
                       </span>
                     </div>
                   </div>
@@ -239,20 +241,20 @@ export const ParticipantResultsModal: React.FC<Props> = ({ participantId, onClos
                         <td>{r.puntaje_bruto}</td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <span style={{ fontWeight: 600, width: '40px' }}>{r.puntaje_transformado}</span>
+                            <span style={{ fontWeight: 600, width: '40px' }}>{r.puntaje_transformado ?? '—'}</span>
                             <div style={{ flex: 1, height: '6px', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden', minWidth: '80px' }}>
                               <div
                                 style={{
                                   height: '100%',
-                                  width: `${Math.min(r.puntaje_transformado, 100)}%`,
-                                  backgroundColor: getRiskColor(r.nivel_riesgo),
+                                  width: `${Math.min(r.puntaje_transformado ?? 0, 100)}%`,
+                                  backgroundColor: getRiskColor(r.nivel_riesgo || ''),
                                 }}
                               />
                             </div>
                           </div>
                         </td>
                         <td>
-                          <span className={`badge ${getRiskBadgeClass(r.nivel_riesgo)}`}>{r.nivel_riesgo}</span>
+                          <span className={`badge ${getRiskBadgeClass(r.nivel_riesgo || '')}`}>{r.nivel_riesgo || 'No calculable'}</span>
                         </td>
                       </tr>
                     ))}

@@ -1,222 +1,173 @@
-import os
 import json
+import logging
+import os
+from functools import lru_cache
 from pathlib import Path
+
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.question import Question
 
-FORMA_ALIASES = {
-    "extralaboral": "extralaboral",
-    "datos_generales": "datos_generales",
+log = logging.getLogger(__name__)
+
+# forma -> (archivo JSON oficial, prefijo del código de pregunta)
+FORMAS = {
+    "A": ("cuestionario_intralaboral_forma_a.json", "FA"),
+    "B": ("cuestionario_intralaboral_forma_b.json", "FB"),
+    "extralaboral": ("cuestionario_factores_extralaborales.json", "EXT"),
+    "estres": ("cuestionario_estres.json", "EST"),
+    "datos_generales": ("ficha_datos_generales.json", "DG"),
 }
 
 
 def canonicalize_forma(forma: str) -> str:
-    return FORMA_ALIASES.get(forma, forma)
+    return forma
+
 
 def find_official_data_dir() -> Path:
     env_dir = os.environ.get("OFFICIAL_DATA_DIR")
     if env_dir and Path(env_dir).exists():
         return Path(env_dir)
-    
+    here = Path(__file__).resolve()
     candidates = [
-        Path(__file__).resolve().parent.parent.parent.parent / "official_data",
-        Path(__file__).resolve().parent.parent.parent / "official_data",
+        here.parents[3] / "official_data",
+        here.parents[2] / "official_data",
         Path("/app/official_data"),
         Path("./official_data"),
-        Path("../official_data")
+        Path("../official_data"),
     ]
     for c in candidates:
-        if c.exists() and (c / "cuestionario_intralaboral_forma_a.json").exists():
+        if (c / "cuestionario_intralaboral_forma_a.json").exists():
             return c
-    
     return candidates[0]
 
-OFFICIAL_DATA_DIR = find_official_data_dir()
 
 def get_official_data_path(filename: str) -> Path:
-    dir_path = find_official_data_dir()
-    return dir_path / filename
+    return find_official_data_dir() / filename
+
+
+@lru_cache(maxsize=None)
+def _load_json_cached(filename: str) -> str:
+    path = get_official_data_path(filename)
+    if not path.exists():
+        raise FileNotFoundError(f"Archivo de datos no encontrado: {filename}")
+    return path.read_text(encoding="utf-8")
+
+
+def load_questionnaire(forma: str) -> dict:
+    """Devuelve una COPIA nueva del JSON oficial (se puede modificar sin afectar la caché)."""
+    if forma not in FORMAS:
+        raise ValueError(f"Forma no válida: {forma}")
+    return json.loads(_load_json_cached(FORMAS[forma][0]))
+
+
+def filter_sections(forma: str) -> dict[int, list[int]]:
+    """{numero_pregunta_filtro: [números de los ítems que dependen de ese filtro]} (solo intralaboral)."""
+    if forma not in ("A", "B"):
+        return {}
+    out = {}
+    for sec in load_questionnaire(forma).get("secciones", []):
+        if "condicional" in sec:
+            out[sec["condicional"]["id_filtro"]] = [q["id"] for q in sec.get("preguntas", [])]
+    return out
+
+
+def _expected_questions():
+    """Genera (codigo, datos) de todas las preguntas definidas en los JSON oficiales."""
+    for forma, (filename, prefix) in FORMAS.items():
+        try:
+            data = load_questionnaire(forma)
+        except FileNotFoundError:
+            log.warning("No existe el archivo oficial %s", filename)
+            continue
+        escala = data.get("escala_respuesta") or []
+        if "secciones" in data:
+            for sec in data["secciones"]:
+                seccion = sec.get("nombre", "")
+                for q in sec.get("preguntas", []):
+                    opciones = q.get("opciones") or escala
+                    tipo = "likert5" if len(opciones) == 5 else ("likert4" if len(opciones) == 4 else "opcion_unica")
+                    yield f"{prefix}_{q['id']}", dict(texto=q["texto"], seccion=seccion, forma=forma,
+                                                      numero=q["id"], tipo_respuesta=tipo, opciones=opciones)
+                if "condicional" in sec:
+                    cond = sec["condicional"]
+                    yield f"{prefix}_FILTRO_{cond['id_filtro']}", dict(
+                        texto=cond["pregunta_filtro"], seccion=seccion, forma=forma, numero=cond["id_filtro"],
+                        tipo_respuesta=cond.get("tipo_filtro", "si_no"),
+                        opciones=[{"label": "Si", "value": "Si"}, {"label": "No", "value": "No"}])
+        else:
+            for q in data.get("preguntas", []):
+                opciones = q.get("opciones") or escala
+                tipo = q.get("tipo") or ("likert5" if len(opciones) == 5 else "likert4" if len(opciones) == 4 else "opcion_unica")
+                yield f"{prefix}_{q['id']}", dict(texto=q["texto"], seccion=q.get("seccion"), forma=forma,
+                                                  numero=q["id"], tipo_respuesta=tipo, opciones=opciones)
+
 
 def seed_questions_from_json(db: Session) -> int:
     """
-    Carga de forma idempotente todas las preguntas oficiales desde los archivos JSON en /official_data/.
-    Retorna el número total de preguntas procesadas/almacenadas.
+    Sincroniza de forma idempotente la tabla questions con los JSON oficiales.
+    - Crea las preguntas nuevas y actualiza texto/sección/opciones de las existentes.
+    - DESACTIVA (activa=False) las preguntas que ya no están en los JSON: antes quedaban
+      activas preguntas huérfanas de versiones anteriores (p. ej. FA_90106) que compartían
+      número con las preguntas filtro.
+    Devuelve el número de preguntas activas.
     """
-    files_config = [
-        {"filename": "cuestionario_intralaboral_forma_a.json", "forma": "A", "prefix": "FA"},
-        {"filename": "cuestionario_intralaboral_forma_b.json", "forma": "B", "prefix": "FB"},
-        {"filename": "cuestionario_factores_extralaborales.json", "forma": "extralaboral", "prefix": "EXT"},
-        {"filename": "cuestionario_estres.json", "forma": "estres", "prefix": "EST"},
-        {"filename": "ficha_datos_generales.json", "forma": "datos_generales", "prefix": "DG"},
-    ]
+    expected = dict(_expected_questions())
+    existing = {q.codigo: q for q in db.query(Question).all()}
 
-    total_seeded = 0
+    for codigo, datos in expected.items():
+        q = existing.get(codigo)
+        if q is None:
+            db.add(Question(codigo=codigo, activa=True, **datos))
+        else:
+            q.texto = datos["texto"]
+            q.seccion = datos["seccion"]
+            q.opciones = datos["opciones"]
+            q.tipo_respuesta = datos["tipo_respuesta"]
+            q.activa = True
 
-    for item in files_config:
-        filepath = get_official_data_path(item["filename"])
-        if not filepath.exists():
-            print(f"Advertencia: El archivo {filepath} no existe en {filepath.parent}.")
-            continue
+    formas_gestionadas = set(FORMAS)
+    for codigo, q in existing.items():
+        if codigo not in expected and q.forma in formas_gestionadas and q.activa:
+            log.info("Desactivando pregunta que ya no está en los JSON oficiales: %s", codigo)
+            q.activa = False
 
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Otra petición sembró al mismo tiempo (p. ej. varias pestañas): no es un error.
+        db.rollback()
+    return len(expected)
 
-        forma = item["forma"]
-        prefix = item["prefix"]
-        escala_def = data.get("escala_respuesta") or data.get("escala_respuesta") or []
 
-        if "secciones" in data:
-            for sec in data["secciones"]:
-                seccion_nombre = sec.get("nombre", "")
-                for q in sec.get("preguntas", []):
-                    q_num = q["id"]
-                    codigo = f"{prefix}_{q_num}"
-                    texto = q["texto"]
-                    
-                    opciones = q.get("opciones") or escala_def
-                    tipo_resp = "likert5" if len(opciones) == 5 else ("likert4" if len(opciones) == 4 else "opcion_unica")
+def ensure_questions_seeded(db: Session) -> None:
+    """Siembra las preguntas solo si faltan (barato de llamar en cada petición)."""
+    if db.query(Question.id).filter(Question.activa.is_(True)).count() < sum(1 for _ in _expected_questions()):
+        seed_questions_from_json(db)
 
-                    db_q = db.query(Question).filter(Question.codigo == codigo).first()
-                    if not db_q:
-                        db_q = Question(
-                            codigo=codigo,
-                            texto=texto,
-                            seccion=seccion_nombre,
-                            forma=forma,
-                            numero=q_num,
-                            tipo_respuesta=tipo_resp,
-                            opciones=opciones,
-                            activa=True
-                        )
-                        db.add(db_q)
-                    else:
-                        db_q.texto = texto
-                        db_q.seccion = seccion_nombre
-                        db_q.opciones = opciones
-
-                    total_seeded += 1
-                    total_seeded += 1
-
-                if "condicional" in sec:
-                    cond = sec["condicional"]
-                    cond_id = cond["id_filtro"]
-                    codigo_cond = f"{prefix}_FILTRO_{cond_id}"
-                    texto_cond = cond["pregunta_filtro"]
-                    
-                    db_cond = db.query(Question).filter(Question.codigo == codigo_cond).first()
-                    if not db_cond:
-                        db_cond = Question(
-                            codigo=codigo_cond,
-                            texto=texto_cond,
-                            seccion=seccion_nombre,
-                            forma=forma,
-                            numero=cond_id,
-                            tipo_respuesta=cond.get("tipo_filtro", "si_no"),
-                            opciones=[{"label": "Si", "value": "Si"}, {"label": "No", "value": "No"}],
-                            activa=True
-                        )
-                        db.add(db_cond)
-                    else:
-                        db_cond.texto = texto_cond
-                        db_cond.seccion = seccion_nombre
-                    
-                    total_seeded += 1
-        elif "preguntas" in data:
-            for q in data["preguntas"]:
-                q_num = q["id"]
-                codigo = f"{prefix}_{q_num}"
-                texto = q["texto"]
-                seccion_nombre = q.get("seccion", None)
-                
-                opciones = q.get("opciones") or escala_def
-                tipo_q = q.get("tipo")
-                if tipo_q:
-                    tipo_resp = tipo_q
-                elif len(opciones) == 5:
-                    tipo_resp = "likert5"
-                elif len(opciones) == 4:
-                    tipo_resp = "likert4"
-                else:
-                    tipo_resp = "opcion_unica"
-
-                db_q = db.query(Question).filter(Question.codigo == codigo).first()
-                if not db_q:
-                    db_q = Question(
-                        codigo=codigo,
-                        texto=texto,
-                        seccion=seccion_nombre,
-                        forma=forma,
-                        numero=q_num,
-                        tipo_respuesta=tipo_resp,
-                        opciones=opciones,
-                        activa=True
-                    )
-                    db.add(db_q)
-                else:
-                    db_q.texto = texto
-                    db_q.seccion = seccion_nombre
-                    db_q.opciones = opciones
-
-                total_seeded += 1
-
-    db.commit()
-    return total_seeded
 
 def get_questionnaire_structure(forma: str, db: Session) -> dict:
     """
-    Retorna la estructura del cuestionario (nombre, instrucciones, escala de respuesta y preguntas)
-    a partir del archivo JSON oficial original en /official_data/.
+    Estructura del cuestionario (nombre, instrucciones, escala y preguntas) desde el JSON oficial,
+    con el id de base de datos de cada pregunta en `db_id` y el de cada filtro en `id_filtro`.
     """
-    forma = canonicalize_forma(forma)
-
-    file_map = {
-        "A": "cuestionario_intralaboral_forma_a.json",
-        "B": "cuestionario_intralaboral_forma_b.json",
-        "extralaboral": "cuestionario_factores_extralaborales.json",
-        "estres": "cuestionario_estres.json",
-        "datos_generales": "ficha_datos_generales.json",
-    }
-
-    filename = file_map.get(forma)
-    if not filename:
+    if forma not in FORMAS:
         raise ValueError(f"Forma no válida: {forma}")
-
-    filepath = get_official_data_path(filename)
-    if not filepath.exists():
-        raise FileNotFoundError(f"Archivo de datos no encontrado: {filename}")
-
-    with open(filepath, "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    # Inject DB Question IDs into questions structure for clean referencing
-    questions_in_db = {q.codigo: q.id for q in db.query(Question).filter(Question.forma == forma).all()}
-
-    prefix_map = {"A": "FA", "B": "FB", "extralaboral": "EXT", "estres": "EST", "datos_generales": "DG"}
-    prefix = prefix_map.get(forma, "")
+    data = load_questionnaire(forma)
+    prefix = FORMAS[forma][1]
+    ids = {q.codigo: q.id for q in db.query(Question).filter(Question.forma == forma, Question.activa.is_(True))}
 
     if "secciones" in data:
         for sec in data["secciones"]:
             if "condicional" in sec:
-                cond_code = f"{prefix}_FILTRO_{sec['condicional']['id_filtro']}"
-                cond_qid = questions_in_db.get(cond_code)
-                if cond_qid:
-                    sec["condicional"]["id_filtro"] = cond_qid
-
+                cond_qid = ids.get(f"{prefix}_FILTRO_{sec['condicional']['id_filtro']}")
+                if cond_qid is None:
+                    raise ValueError(f"La pregunta filtro de '{sec.get('nombre')}' no está cargada en la base")
+                sec["condicional"]["id_filtro"] = cond_qid
             for q in sec.get("preguntas", []):
-                code = f"{prefix}_{q['id']}"
-                qid = questions_in_db.get(code)
-                q["db_id"] = qid
-    elif "preguntas" in data:
-        for q in data["preguntas"]:
-            code = f"{prefix}_{q['id']}"
-            qid = questions_in_db.get(code)
-            q["db_id"] = qid
-            q["db_id"] = qid
-
-    if "escala_respuesta" in data and "escala_respuesta" not in data:
-        data["escala_respuesta"] = data["escala_respuesta"]
-    elif "escala_respuesta" in data and "escala_respuesta" not in data:
-        data["escala_respuesta"] = data["escala_respuesta"]
-
+                q["db_id"] = ids.get(f"{prefix}_{q['id']}")
+    else:
+        for q in data.get("preguntas", []):
+            q["db_id"] = ids.get(f"{prefix}_{q['id']}")
     return data

@@ -83,7 +83,7 @@ export const ConsolidatedRiskChart = ({
                 width={100}
               />
               <Tooltip
-                formatter={(value: number, name: string, props: any) => [
+                formatter={(value: any, _name: any, props: any) => [
                   `${props.payload.count} (${value}%)`,
                   'Cantidad'
                 ]}
@@ -101,7 +101,7 @@ export const ConsolidatedRiskChart = ({
                 <LabelList
                   dataKey="value"
                   position="right"
-                  formatter={(val: number) => `${val}%`}
+                  formatter={(val: any) => `${val}%`}
                   style={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }}
                 />
               </Bar>

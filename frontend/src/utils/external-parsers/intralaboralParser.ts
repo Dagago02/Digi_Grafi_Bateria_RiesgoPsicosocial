@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { RiskLevelData, IntralaboralStats, ExtralaboralStats, StressStats } from '../../types/dashboard';
+import { RiskLevelData, IntralaboralStats } from '../../types/dashboard';
 
 export type NivelRiesgo = 'Riesgo muy alto' | 'Riesgo alto' | 'Riesgo medio' | 'Riesgo bajo' | 'Sin riesgo o riesgo despreciable';
 

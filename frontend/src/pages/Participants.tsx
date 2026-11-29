@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit, Trash2, X, AlertTriangle, Search, Filter, UserCheck, FileText, BarChart3, Eye, EyeOff } from 'lucide-react';
-import api from '../services/api';
+import { Plus, Edit, Trash2, X, AlertTriangle, FileText, BarChart3, Eye, EyeOff } from 'lucide-react';
+import api, { mensajeError } from '../services/api';
 import { ParticipantResultsModal } from '../components/ParticipantResultsModal';
 
 interface Company {
@@ -69,14 +69,6 @@ export const Participants: React.FC = () => {
   const [cedula, setCedula] = useState<string>('');
   const [nombres, setNombres] = useState<string>('');
   const [apellidos, setApellidos] = useState<string>('');
-  const [sexo, setSexo] = useState<string>('');
-  const [edad, setEdad] = useState<number | ''>('');
-  const [estadoCivil, setEstadoCivil] = useState<string>('');
-  const [nivelEducativo, setNivelEducativo] = useState<string>('');
-  const [cargo, setCargo] = useState<string>('');
-  const [area, setArea] = useState<string>('');
-  const [tipoContrato, setTipoContrato] = useState<string>('');
-  const [tiempoEmpresa, setTiempoEmpresa] = useState<string>('');
   const [tipoForma, setTipoForma] = useState<string>('A');
   const [estadoEvaluacion, setEstadoEvaluacion] = useState<string>('pendiente');
 
@@ -121,7 +113,7 @@ export const Participants: React.FC = () => {
       const res = await api.get('/participants/', { params });
       setParticipants(res.data);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al cargar los participantes.');
+      setError(mensajeError(err, 'Error al cargar los participantes.'));
     } finally {
       setLoading(false);
     }
@@ -142,14 +134,6 @@ export const Participants: React.FC = () => {
     setCedula('');
     setNombres('');
     setApellidos('');
-    setSexo('M');
-    setEdad('');
-    setEstadoCivil('Soltero(a)');
-    setNivelEducativo('Profesional');
-    setCargo('');
-    setArea('');
-    setTipoContrato('Término indefinido');
-    setTiempoEmpresa('1 a 5 años');
     setTipoForma('A');
     setEstadoEvaluacion('pendiente');
     setIsModalOpen(true);
@@ -162,14 +146,6 @@ export const Participants: React.FC = () => {
     setCedula(p.cedula);
     setNombres(p.nombres);
     setApellidos(p.apellidos);
-    setSexo(p.sexo || 'M');
-    setEdad(p.edad || '');
-    setEstadoCivil(p.estado_civil || '');
-    setNivelEducativo(p.nivel_educativo || '');
-    setCargo(p.cargo || '');
-    setArea(p.area || '');
-    setTipoContrato(p.tipo_contrato || '');
-    setTiempoEmpresa(p.tiempo_empresa || '');
     setTipoForma(p.tipo_forma || 'A');
     setEstadoEvaluacion(p.estado_evaluacion);
     setIsModalOpen(true);
@@ -185,23 +161,18 @@ export const Participants: React.FC = () => {
       return;
     }
 
-    const payload = {
+    // Solo identificación y forma: los datos demográficos se toman de la Ficha de Datos Generales
+    // (antes este formulario enviaba valores por defecto como 'Soltero(a)' o 'M' que no coinciden
+    // con las opciones de la ficha y duplicaban categorías en las gráficas).
+    const payload: Record<string, any> = {
       empresa_id: Number(empresaId),
       evaluacion_id: Number(evaluacionId),
-      cedula,
-      nombres,
-      apellidos,
-      sexo: sexo || null,
-      edad: edad !== '' ? Number(edad) : null,
-      estado_civil: estadoCivil || null,
-      nivel_educativo: nivelEducativo || null,
-      cargo: cargo || null,
-      area: area || null,
-      tipo_contrato: tipoContrato || null,
-      tiempo_empresa: tiempoEmpresa || null,
+      cedula: cedula.trim(),
+      nombres: nombres.trim(),
+      apellidos: apellidos.trim(),
       tipo_forma: tipoForma || null,
-      estado_evaluacion: estadoEvaluacion,
     };
+    if (editingParticipant) payload.estado_evaluacion = estadoEvaluacion;
 
     try {
       if (editingParticipant) {
@@ -214,7 +185,7 @@ export const Participants: React.FC = () => {
       setIsModalOpen(false);
       fetchParticipants();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al guardar participante.');
+      setError(mensajeError(err, 'Error al guardar participante.'));
     }
   };
 
@@ -229,7 +200,7 @@ export const Participants: React.FC = () => {
       setSuccess('Participante eliminado exitosamente.');
       fetchParticipants();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al eliminar participante.');
+      setError(mensajeError(err, 'Error al eliminar participante.'));
     }
   };
 
@@ -554,81 +525,21 @@ export const Participants: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
-                <div className="form-group">
-                  <label className="form-label">Tipo de Forma *</label>
-                  <select
-                    className="form-control"
-                    value={tipoForma}
-                    onChange={(e) => setTipoForma(e.target.value)}
-                    required
-                  >
-                    <option value="A">Forma A (Profesional/Jefe)</option>
-                    <option value="B">Forma B (Operativo/Auxiliar)</option>
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Sexo</label>
-                  <select
-                    className="form-control"
-                    value={sexo}
-                    onChange={(e) => setSexo(e.target.value)}
-                  >
-                    <option value="M">Masculino</option>
-                    <option value="F">Femenino</option>
-                    <option value="Otro">Otro</option>
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Edad</label>
-                  <input
-                    type="number"
-                    className="form-control"
-                    value={edad}
-                    onChange={(e) => setEdad(e.target.value ? Number(e.target.value) : '')}
-                    min={18}
-                    max={99}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div className="form-group">
-                  <label className="form-label">Cargo</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={cargo}
-                    onChange={(e) => setCargo(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Área / Departamento</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                  />
-                </div>
-              </div>
-
               <div className="form-group">
-                <label className="form-label">Tipo de Contrato</label>
+                <label className="form-label">Tipo de Forma *</label>
                 <select
                   className="form-control"
-                  value={tipoContrato}
-                  onChange={(e) => setTipoContrato(e.target.value)}
+                  value={tipoForma}
+                  onChange={(e) => setTipoForma(e.target.value)}
+                  required
                 >
-                  <option value="Término indefinido">Término indefinido</option>
-                  <option value="Término fijo">Término fijo</option>
-                  <option value="Obra o labor">Obra o labor</option>
-                  <option value="Prestación de servicios">Prestación de servicios</option>
-                  <option value="Aprendizaje / Prácticas">Aprendizaje / Prácticas</option>
+                  <option value="A">Forma A (Jefatura / Profesional / Técnico)</option>
+                  <option value="B">Forma B (Auxiliar / Operario)</option>
                 </select>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '6px' }}>
+                  Debe coincidir con la pregunta 14 de la Ficha (tipo de cargo). Sexo, edad, cargo, área y demás
+                  datos demográficos se toman automáticamente de la Ficha de Datos Generales al digitarla.
+                </div>
               </div>
 
               <div className="modal-footer">

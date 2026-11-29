@@ -1,6 +1,7 @@
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from app.calculations.risk_levels import classify_risk
 from app.calculations.likert import likert_frequency_0_4
+from app.calculations.rounding import transformar
 
 INVERSE_ITEMS_EXTRALABORAL = {2, 3, 6, 24, 26, 28, 30, 31}
 
@@ -9,7 +10,7 @@ DIMENSIONS_EXTRALABORAL = [
     {"name": "Relaciones familiares", "items": [22, 25, 27], "factor": 12},
     {"name": "Comunicación y relaciones interpersonales", "items": [18, 19, 20, 21, 23], "factor": 20},
     {"name": "Situación económica del grupo familiar", "items": [29, 30, 31], "factor": 12},
-    {"name": "Características de la vivienda y de su entorno", "items": [5, 6, 7, 8, 9, 10, 11, 12, 13], "factor": 36},
+    {"name": "Características de la vivienda y de su entorno", "items": [5, 6, 7, 8, 9, 10, 11, 12, 13], "factor": 36, "max_faltantes": 1},
     {"name": "Influencia del entorno extralaboral sobre el trabajo", "items": [24, 26, 28], "factor": 12},
     {"name": "Desplazamiento vivienda-trabajo-vivienda", "items": [1, 2, 3, 4], "factor": 16},
 ]
@@ -38,51 +39,39 @@ BAREMOS_GRUPO2 = {
     "Total": [(0.0, 12.9, "Sin riesgo o riesgo despreciable"), (13.0, 17.7, "Riesgo bajo"), (17.8, 24.2, "Riesgo medio"), (24.3, 32.3, "Riesgo alto"), (32.4, 100.0, "Riesgo muy alto")]
 }
 
-def score_item_extralaboral(q_num: int, val_str: str) -> int:
+def score_item_extralaboral(q_num: int, val_str) -> Optional[int]:
+    """Puntaje del ítem según Tabla 11; None si falta o no es válido (dato perdido)."""
     raw_val = likert_frequency_0_4(val_str)
-    if q_num in INVERSE_ITEMS_EXTRALABORAL:
-        return raw_val
-    else:
-        return 4 - raw_val
+    if raw_val is None:
+        return None
+    return raw_val if q_num in INVERSE_ITEMS_EXTRALABORAL else 4 - raw_val
+
+
+def _resultado(raw, factor, baremo) -> Dict[str, Any]:
+    if raw is None:
+        return {"puntaje_bruto": None, "puntaje_transformado": None, "nivel_riesgo": None}
+    t = transformar(raw, factor)
+    return {"puntaje_bruto": raw, "puntaje_transformado": t, "nivel_riesgo": classify_risk(t, baremo)}
+
 
 def calculate_extralaboral(answers_map: Dict[int, str], grupo_ocupacional: int = 1) -> Dict[str, Any]:
     """
-    Calcula los puntajes de Extralaboral.
-    grupo_ocupacional = 1 para Jefes/Profesionales/Técnicos (Forma A), 2 para Auxiliares/Operarios (Forma B).
+    Calcula los puntajes del Extralaboral.
+    grupo_ocupacional = 1 Jefes/Profesionales/Técnicos (Forma A), 2 Auxiliares/Operarios (Forma B).
+    Todas las dimensiones exigen el 100 % de ítems, salvo "Características de la vivienda" (admite 1 faltante).
+    Si una dimensión no es calculable, el total tampoco.
     """
     baremos = BAREMOS_GRUPO1 if grupo_ocupacional == 1 else BAREMOS_GRUPO2
     dimension_results = {}
     dim_raw_sums = {}
 
     for dim in DIMENSIONS_EXTRALABORAL:
-        dim_name = dim["name"]
-        items = dim["items"]
-        factor = dim["factor"]
+        puntajes = [score_item_extralaboral(i, answers_map.get(i)) for i in dim["items"]]
+        faltantes = sum(1 for p in puntajes if p is None)
+        raw = None if faltantes > dim.get("max_faltantes", 0) else sum(p for p in puntajes if p is not None)
+        dim_raw_sums[dim["name"]] = raw
+        dimension_results[dim["name"]] = _resultado(raw, dim["factor"], baremos[dim["name"]])
 
-        raw_sum = 0
-        for item_num in items:
-            ans_val = answers_map.get(item_num, "Nunca")
-            raw_sum += score_item_extralaboral(item_num, ans_val)
-
-        dim_raw_sums[dim_name] = raw_sum
-        score_trans = round((raw_sum / factor) * 100.0, 1) if factor > 0 else 0.0
-        risk_level = classify_risk(score_trans, baremos[dim_name])
-
-        dimension_results[dim_name] = {
-            "puntaje_bruto": raw_sum,
-            "puntaje_transformado": score_trans,
-            "nivel_riesgo": risk_level
-        }
-
-    total_raw = sum(dim_raw_sums.values())
-    total_trans = round((total_raw / 124.0) * 100.0, 1)
-    total_risk = classify_risk(total_trans, baremos["Total"])
-
-    return {
-        "dimensiones": dimension_results,
-        "total": {
-            "puntaje_bruto": total_raw,
-            "puntaje_transformado": total_trans,
-            "nivel_riesgo": total_risk
-        }
-    }
+    valores = list(dim_raw_sums.values())
+    total_raw = None if any(v is None for v in valores) else sum(valores)
+    return {"dimensiones": dimension_results, "total": _resultado(total_raw, 124.0, baremos["Total"])}

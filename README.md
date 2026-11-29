@@ -23,7 +23,7 @@ Esta aplicación web local está diseñada para digitalizar, almacenar, procesar
    Descomprime o clona el repositorio en una carpeta de tu máquina local.
 
 2. **Configurar Variables de Entorno**
-   El proyecto ya incluye un archivo `.env` configurado por defecto para funcionar inmediatamente. Si necesitas cambiar puertos o credenciales, edita el archivo `.env` o cópialo desde `.env.example`:
+   No hace falta un archivo `.env`: `docker-compose.yml` trae valores por defecto que funcionan de inmediato. Si necesitas cambiar puertos o credenciales, crea el `.env` a partir de `.env.example`:
    ```bash
    cp .env.example .env
    ```
@@ -34,6 +34,20 @@ Esta aplicación web local está diseñada para digitalizar, almacenar, procesar
    docker-compose up --build -d
    ```
    *Nota: Si es la primera vez que lo ejecutas, Docker descargará las imágenes necesarias (puede tardar un par de minutos).*
+
+   Al arrancar, el backend **aplica automáticamente las migraciones de la base de datos** (crea las tablas en una instalación nueva o actualiza una existente) y carga las preguntas oficiales. No hay que ejecutar nada a mano.
+
+### Copias de seguridad automáticas
+```powershell
+powershell -ExecutionPolicy Bypass -File .\backup.ps1
+```
+Crea `backups\backup_AAAA-MM-DD_HHMM.sql` (conserva los 30 más recientes). Se puede programar a diario con el Programador de tareas de Windows (instrucciones dentro del script).
+
+### Pruebas automáticas
+```powershell
+docker run --rm -v "${PWD}/backend:/app" -v "${PWD}/official_data:/app/official_data:ro" -w /app dig_grafi_bateria-backend python -m pytest -q
+```
+Ver `AUDITORIA.md` y `Solv.auditoria.md` para el detalle de qué se prueba.
 
 4. **Acceder a la Aplicación**
    - **Interfaz Gráfica (Frontend)**: Abre tu navegador web en [http://localhost:5173](http://localhost:5173).

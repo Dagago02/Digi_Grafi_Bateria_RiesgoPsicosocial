@@ -1,5 +1,5 @@
 import { Users, Building2, Briefcase, Clock } from 'lucide-react';
-import { DashboardStats } from '../types/dashboard';
+import { DashboardDemographics as DashboardStats } from '../types/dashboard';
 import { StatCard } from './charts/StatCard';
 import { PieChartCard } from './charts/PieChartCard';
 import { BarChartCard } from './charts/BarChartCard';
