@@ -32,9 +32,10 @@ def anio_maximo() -> int:
 def validar_y_normalizar(q: Question, value: str) -> Tuple[Optional[str], Optional[str]]:
     """
     Devuelve (valor_a_guardar, error). Si error no es None el valor no es válido.
-    El valor se guarda tal como lo escribió el digitador (sin espacios sobrantes), salvo en las
-    preguntas de opción única de la ficha, donde se guarda la opción oficial exacta (evita
-    categorías duplicadas en las gráficas por mayúsculas, tildes o espacios).
+    Las respuestas de escala (intralaboral, extralaboral, estrés) se guardan como el número oficial
+    de la escala ("4", "3"...), que es el valor que usan los botones del digitador; así una respuesta
+    escrita como texto ("Siempre") se muestra marcada al volver a abrir el participante.
+    En las preguntas de opción única de la ficha se guarda la opción oficial exacta.
     """
     v = (value or "").strip()
     if not v:
@@ -45,14 +46,16 @@ def validar_y_normalizar(q: Question, value: str) -> Tuple[Optional[str], Option
             if fold(v) in ("si", "no"):
                 return ("Si" if fold(v) == "si" else "No"), None
             return None, "la pregunta filtro solo admite 'Si' o 'No'"
-        if likert_frequency_0_4(v) is None:
+        n = likert_frequency_0_4(v)
+        if n is None:
             return None, "valor no válido (use 0-4 o Siempre / Casi siempre / Algunas veces / Casi nunca / Nunca)"
-        return v, None
+        return str(n), None  # se guarda el valor oficial de la escala (Siempre=4 ... Nunca=0)
 
     if q.forma == "estres":
-        if likert_frequency_0_3(v) is None:
+        n = likert_frequency_0_3(v)
+        if n is None:
             return None, "valor no válido (use 0-3 o Siempre / Casi siempre / A veces / Nunca)"
-        return v, None
+        return str(n), None  # se guarda el valor oficial de la escala (Siempre=3 ... Nunca=0)
 
     if q.forma == "datos_generales":
         opciones = q.opciones if isinstance(q.opciones, list) else []

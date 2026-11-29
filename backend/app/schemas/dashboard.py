@@ -48,6 +48,7 @@ class StressStats(BaseModel):
     psicoemocional: RiskLevelData
     consolidadoEstres: RiskLevelData
     total: int
+    noCalculable: int = 0  # participantes con estrés "No calculable" (respuestas faltantes o no válidas)
 
 # Note: For IntralaboralStats we can simplify by grouping dimensions by their keys.
 # We will use a dictionary-based structure for flexibility in Python, mapped to RiskLevelData

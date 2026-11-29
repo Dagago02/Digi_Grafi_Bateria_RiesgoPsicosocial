@@ -257,9 +257,12 @@ def generate_dashboard_stats(participants: list[Participant], all_results: list[
             
             if r.tipo_resultado == "general":
                 add_to_risk(target_estres.consolidadoEstres, nivel)
-                if nivel and r.participant_id not in estres_counted_participants:
-                    target_estres.total += 1
+                if r.participant_id not in estres_counted_participants:
                     estres_counted_participants.add(r.participant_id)
+                    if nivel:
+                        target_estres.total += 1
+                    else:
+                        target_estres.noCalculable += 1
             elif r.tipo_resultado == "dimension":
                 mapping = {
                     "Fisiológicos": target_estres.fisiologico,

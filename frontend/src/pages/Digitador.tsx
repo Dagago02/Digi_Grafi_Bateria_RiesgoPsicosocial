@@ -578,7 +578,19 @@ interface QuestionRowProps {
   onChange: (val: string) => void;
 }
 
-const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue, onChange }) => {
+// Compara textos sin mayúsculas, tildes ni espacios sobrantes
+const plegar = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+const SINONIMOS: Record<string, string> = { 'a veces': 'algunas veces', 'algunas veces': 'a veces' };
+
+/** Respuestas guardadas como texto ("Siempre") se muestran marcadas en la opción con ese nombre. */
+const valorDeOpcion = (raw: string, opciones: { valor: string; etiqueta: string }[]): string => {
+  if (!raw || opciones.length === 0 || opciones.some((o) => o.valor === raw)) return raw;
+  const r = plegar(raw);
+  const op = opciones.find((o) => plegar(o.etiqueta) === r || plegar(o.etiqueta) === SINONIMOS[r]);
+  return op ? op.valor : raw;
+};
+
+const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue: rawValue, onChange }) => {
   const hasQuestionOptions = Array.isArray(question.opciones) && question.opciones.length > 0;
   const optionsToRender = hasQuestionOptions
     ? question.opciones!.map((opt: any) =>
@@ -593,6 +605,7 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
     ? scale.map((s) => ({ valor: String(s.valor), etiqueta: s.etiqueta }))
     : [];
 
+  const currentValue = valorDeOpcion(rawValue, optionsToRender);
   const isAnswered = currentValue !== undefined && currentValue !== '';
   const esAnioNacimiento = question.tipo === 'numero' && /nacimiento/i.test(question.texto);
 

@@ -448,3 +448,34 @@ def test_reemplazo_aleatorio_de_respuestas_coincide_con_referencia(client):
             resp = tf.digitar(client, pid, forma, seed=500 + ronda, atiende_clientes=bool(ronda % 2),
                               es_jefe=ronda != 1)
             tf.verificar_contra_referencia(client, pid, resp, forma)
+
+
+# =========================================================================== 7. Respuestas visibles en el digitador
+def test_respuesta_en_texto_se_guarda_como_numero_de_la_escala(client):
+    """El digitador marca la opción comparando con el número de la escala; el texto no se mostraba."""
+    emp, ev = tf.crear_empresa_y_evaluacion(client)
+    pid, _ = tf.crear_participante(client, emp, ev, "A")
+    qa = tf.estructura(client, "A")["secciones"][0]["preguntas"][0]["db_id"]
+    qe = tf.estructura(client, "estres")["preguntas"][0]["db_id"]
+    assert _post(client, pid, {qa: "Siempre", qe: "a veces"}).status_code == 200
+    guardadas = {a["question_id"]: a["value"] for a in client.get(f"{API}/answers/participant/{pid}").json()}
+    assert guardadas == {qa: "4", qe: "1"}
+    assert _post(client, pid, {qe: "Casi nunca"}).status_code == 422  # no es opción del estrés
+
+
+def test_dashboard_informa_participantes_con_estres_no_calculable(client, engine):
+    """Datos antiguos: participante 'completado' con "Casi nunca" en estrés (como los datos demo)."""
+    from sqlalchemy import text
+    emp, ev = tf.crear_empresa_y_evaluacion(client)
+    p1, _ = tf.crear_participante(client, emp, ev, "A")
+    tf.digitar(client, p1, "A", seed=1)
+    p2, _ = tf.crear_participante(client, emp, ev, "A")
+    tf.digitar(client, p2, "A", seed=2)
+    qe = tf.estructura(client, "estres")["preguntas"][0]["db_id"]
+    with engine.begin() as c:  # valor que ya no se puede guardar por la API
+        c.execute(text("UPDATE answers SET value = 'Casi nunca' WHERE participant_id = :p AND question_id = :q"),
+                  {"p": p2, "q": qe})
+    assert client.post(f"{API}/results/calculate-evaluation/{ev}").status_code == 200
+    est = client.get(f"{API}/results/evaluation/{ev}/dashboard-stats").json()["intralaboral"]["estresA"]
+    assert est["total"] == 1
+    assert est["noCalculable"] == 1

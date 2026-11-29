@@ -52,6 +52,17 @@ const StressContent = ({ stats, title }: { stats: StressStats; title: string }) 
         </p>
       </div>
 
+      {(stats.noCalculable ?? 0) > 0 && (
+        <div style={{
+          padding: '12px 16px', borderRadius: '8px', fontSize: '0.9rem',
+          backgroundColor: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.4)', color: '#fbbf24',
+        }}>
+          ⚠️ {stats.noCalculable} participante(s) con estrés <b>No calculable</b>: el cuestionario de estrés exige
+          las 31 respuestas y solo admite Siempre / Casi siempre / A veces / Nunca (por ejemplo, "Casi nunca"
+          no es una opción válida). Revise sus respuestas en el Digitador.
+        </div>
+      )}
+
       {/* Only show detailed chart if data exists */}
       {hasDetailedData && (
         <div className="grid grid-cols-1 gap-6">
@@ -92,7 +103,7 @@ export const StressDashboard = ({ statsA, statsB }: StressDashboardProps) => {
             transition: 'all 0.2s ease',
           }}
         >
-          ESTRÉS A ({safeStatsA.total} registros)
+          ESTRÉS A ({safeStatsA.total} registros{safeStatsA.noCalculable ? ` · ${safeStatsA.noCalculable} no calculables` : ''})
         </button>
         <button
           onClick={() => setActiveTab('B')}
@@ -108,7 +119,7 @@ export const StressDashboard = ({ statsA, statsB }: StressDashboardProps) => {
             transition: 'all 0.2s ease',
           }}
         >
-          ESTRÉS B ({safeStatsB.total} registros)
+          ESTRÉS B ({safeStatsB.total} registros{safeStatsB.noCalculable ? ` · ${safeStatsB.noCalculable} no calculables` : ''})
         </button>
       </div>
 

@@ -49,6 +49,7 @@ export interface StressStats {
   psicoemocional: RiskLevelData;
   consolidadoEstres: RiskLevelData;
   total: number;
+  noCalculable?: number;
 }
 
 export interface IntralaboralStats {
