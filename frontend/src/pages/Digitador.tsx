@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save, CheckCircle2, AlertCircle, AlertTriangle, ChevronRight, ChevronLeft } from 'lucide-react';
 import api, { mensajeError } from '../services/api';
+import { opcionesDe, respuestaValida, valorDeOpcion, Escala } from '../utils/respuestas';
 
 interface Participant {
   id: number;
@@ -237,18 +238,18 @@ export const Digitador: React.FC = () => {
     return struct.preguntas || [];
   };
 
-  const estaRespondida = (q: Question) => {
+  const estaRespondida = (q: Question, escala: Escala) => {
     const qid = questionDbId(q);
-    return qid !== undefined && answers[qid] !== undefined && String(answers[qid]).trim() !== '';
+    return qid !== undefined && respuestaValida(q, String(answers[qid] ?? ''), escala);
   };
 
   const activeQuestions = getApplicableQuestions(currentStruct);
-  const answeredActiveCount = activeQuestions.filter(estaRespondida).length;
+  const answeredActiveCount = activeQuestions.filter((q) => estaRespondida(q, currentStruct?.escala_respuesta)).length;
   const activeProgressPercent = activeQuestions.length > 0 ? Math.round((answeredActiveCount / activeQuestions.length) * 100) : 0;
 
   // Resumen de faltantes por sección (para que el digitador sepa qué le falta)
   const faltantesPorSeccion = ORDEN_TABS.map((tab) => {
-    const pendientes = getApplicableQuestions(structPorTab[tab]).filter((q) => !estaRespondida(q));
+    const pendientes = getApplicableQuestions(structPorTab[tab]).filter((q) => !estaRespondida(q, structPorTab[tab]?.escala_respuesta));
     return { tab, cantidad: pendientes.length, ejemplos: pendientes.slice(0, 8).map((q) => (q.id ? String(q.id) : 'filtro')) };
   });
   const isFullyCompleted = (): boolean =>
@@ -502,6 +503,11 @@ export const Digitador: React.FC = () => {
                           No
                         </label>
                       </div>
+                      {filterValue !== '' && filterValue !== 'Si' && filterValue !== 'No' && (
+                        <div style={{ fontSize: '0.85rem', color: '#fbbf24', marginTop: '10px' }}>
+                          ⚠️ El valor guardado "{filterValue}" no es válido: esta pregunta solo admite Sí o No.
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -578,35 +584,11 @@ interface QuestionRowProps {
   onChange: (val: string) => void;
 }
 
-// Compara textos sin mayúsculas, tildes ni espacios sobrantes
-const plegar = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
-const SINONIMOS: Record<string, string> = { 'a veces': 'algunas veces', 'algunas veces': 'a veces' };
-
-/** Respuestas guardadas como texto ("Siempre") se muestran marcadas en la opción con ese nombre. */
-const valorDeOpcion = (raw: string, opciones: { valor: string; etiqueta: string }[]): string => {
-  if (!raw || opciones.length === 0 || opciones.some((o) => o.valor === raw)) return raw;
-  const r = plegar(raw);
-  const op = opciones.find((o) => plegar(o.etiqueta) === r || plegar(o.etiqueta) === SINONIMOS[r]);
-  return op ? op.valor : raw;
-};
-
 const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue: rawValue, onChange }) => {
-  const hasQuestionOptions = Array.isArray(question.opciones) && question.opciones.length > 0;
-  const optionsToRender = hasQuestionOptions
-    ? question.opciones!.map((opt: any) =>
-        typeof opt === 'string'
-          ? { valor: opt, etiqueta: opt }
-          : {
-              valor: String(opt.valor ?? opt.value ?? opt.etiqueta ?? opt.label ?? ''),
-              etiqueta: opt.etiqueta ?? opt.label ?? String(opt.valor ?? opt.value ?? ''),
-            }
-      )
-    : scale && scale.length > 0
-    ? scale.map((s) => ({ valor: String(s.valor), etiqueta: s.etiqueta }))
-    : [];
-
+  const optionsToRender = opcionesDe(question, scale);
   const currentValue = valorDeOpcion(rawValue, optionsToRender);
-  const isAnswered = currentValue !== undefined && currentValue !== '';
+  const isAnswered = respuestaValida(question, rawValue, scale);
+  const valorInvalido = (rawValue ?? '').trim() !== '' && !isAnswered;
   const esAnioNacimiento = question.tipo === 'numero' && /nacimiento/i.test(question.texto);
 
   return (
@@ -626,6 +608,11 @@ const QuestionRow: React.FC<QuestionRowProps> = ({ question, scale, currentValue
       {question.ayuda && (
         <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '12px', fontStyle: 'italic' }}>
           💡 {question.ayuda}
+        </div>
+      )}
+      {valorInvalido && (
+        <div style={{ fontSize: '0.85rem', color: '#fbbf24', marginBottom: '12px' }}>
+          ⚠️ El valor guardado "{rawValue}" no es una opción válida: seleccione la respuesta correcta.
         </div>
       )}
       {esAnioNacimiento && (

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { UploadCloud, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { parseExcelFile, calculateStats } from '../utils/external-parsers/excelParser';
-import { parseIntralaboralData, calculateDepartmentAverages } from '../utils/external-parsers/intralaboralParser';
+import { parseIntralaboralData, calculateDepartmentAverages, BaremosOficiales } from '../utils/external-parsers/intralaboralParser';
+import api, { mensajeError } from '../services/api';
 import { DashboardResponse } from '../types/dashboard';
 import { DepartmentBaremosData } from '../components/charts/BaremosTableDashboard';
 
@@ -24,9 +25,10 @@ export const ExternalDB: React.FC = () => {
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = ''; // permite volver a cargar el mismo archivo (antes no pasaba nada)
     if (!file) return;
 
-    if (!file.name.endsWith('.xlsx')) {
+    if (!file.name.toLowerCase().endsWith('.xlsx')) {
       setError('Por favor sube un archivo con formato .xlsx');
       return;
     }
@@ -36,11 +38,19 @@ export const ExternalDB: React.FC = () => {
     setFileName(file.name);
 
     try {
+      // Baremos oficiales (los mismos del motor de cálculo)
+      let oficiales: BaremosOficiales;
+      try {
+        oficiales = (await api.get('/results/baremos-oficiales')).data;
+      } catch (e) {
+        throw new Error(mensajeError(e, 'No se pudieron cargar los baremos oficiales desde el servidor.'));
+      }
+
       // Parse data
       const [employees, intralaboral, baremos] = await Promise.all([
         parseExcelFile(file),
         parseIntralaboralData(file),
-        calculateDepartmentAverages(file)
+        calculateDepartmentAverages(file, oficiales)
       ]);
 
       const demographics = calculateStats(employees);

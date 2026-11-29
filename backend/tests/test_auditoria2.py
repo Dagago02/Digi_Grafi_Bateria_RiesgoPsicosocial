@@ -479,3 +479,20 @@ def test_dashboard_informa_participantes_con_estres_no_calculable(client, engine
     est = client.get(f"{API}/results/evaluation/{ev}/dashboard-stats").json()["intralaboral"]["estresA"]
     assert est["total"] == 1
     assert est["noCalculable"] == 1
+
+
+def test_baremos_oficiales_expuestos_coinciden_con_el_motor(client):
+    """Base Externa clasifica con estos baremos: deben ser exactamente los del motor (documento oficial)."""
+    b = client.get(f"{API}/results/baremos-oficiales").json()
+    assert b["A"]["total"] == [list(t) for t in intra.BAREMOS_TOTAL_FORMA_A]
+    assert b["B"]["total"] == [list(t) for t in intra.BAREMOS_TOTAL_FORMA_B]
+    assert b["A"]["Retroalimentación del desempeño"][0] == [0.0, 10.0, "Sin riesgo o riesgo despreciable"]
+    assert set(intra.BAREMOS_DIMENSIONES_FORMA_B) <= set(b["B"])
+
+
+def test_redondeo_ignora_ruido_de_coma_flotante():
+    """Promedio por departamento (21.4 + 39.3) / 2 = 30.35 exacto -> 30.4 (en float da 30.3499999...)."""
+    assert (21.4 + 39.3) / 2 != 30.35
+    assert round1((21.4 + 39.3) / 2) == 30.4
+    assert round1((33.3 + 20.8) / 2) == 27.1
+    assert round1(6.25) == 6.3 and round1(6.24) == 6.2 and round1(30.349) == 30.3

@@ -30,34 +30,30 @@ export interface EmployeeData {
 
 const CURRENT_YEAR = new Date().getFullYear();
 
+// Mismos rangos que el dashboard de la app (backend/app/calculations/dashboard_stats.py)
+const SIN_DATO = 'No especificado';
+
 const parseAntiguedad = (value: string | number): string => {
-  if (typeof value === 'number') {
-    if (value < 1) return 'Menos de un año';
-    if (value >= 1 && value <= 5) return '1 A 5 Años';
-    if (value >= 6 && value <= 10) return '6 A 10 Años';
-    if (value >= 11 && value <= 15) return '11 A 15 Años';
-    if (value >= 16 && value <= 20) return '16 A 20 Años';
-    return '21 o más';
-  }
-  const str = String(value).toLowerCase();
-  if (str.includes('menos') || str === '0') return 'Menos de un año';
-  const num = parseInt(str);
-  if (!isNaN(num)) {
-    if (num < 1) return 'Menos de un año';
-    if (num >= 1 && num <= 5) return '1 A 5 Años';
-    if (num >= 6 && num <= 10) return '6 A 10 Años';
-    if (num >= 11 && num <= 15) return '11 A 15 Años';
-    if (num >= 16 && num <= 20) return '16 A 20 Años';
-    return '21 o más';
-  }
-  return 'Menos de un año';
+  const str = String(value ?? '').trim().toLowerCase();
+  if (!str) return SIN_DATO; // antes un dato vacío se contaba como "Menos de un año"
+  if (str.includes('menos')) return 'Menos de un año';
+  const years = Number(str.replace(',', '.'));
+  if (isNaN(years)) return String(value);
+  if (years < 1) return 'Menos de un año';
+  if (years <= 5) return '1 a 5 años';
+  if (years <= 10) return '6 a 10 años';
+  if (years <= 20) return '11 a 20 años';
+  return '21 o más';
 };
 
 const calculateAgeRange = (birthYear: number): string => {
+  if (!birthYear) return SIN_DATO; // antes un año vacío daba "31 o Más"
   const age = CURRENT_YEAR - birthYear;
-  if (age < 25) return 'Menor a 25';
-  if (age >= 25 && age <= 30) return '26 A 30';
-  return '31 o Más';
+  if (age <= 25) return '18-25 años'; // antes los de 25 años caían en "26 A 30"
+  if (age <= 35) return '26-35 años';
+  if (age <= 45) return '36-45 años';
+  if (age <= 55) return '46-55 años';
+  return 'Más de 55 años';
 };
 
 const countByField = (data: EmployeeData[], field: keyof EmployeeData): ChartData[] => {
@@ -77,83 +73,35 @@ const countByField = (data: EmployeeData[], field: keyof EmployeeData): ChartDat
     .sort((a, b) => b.value - a.value);
 };
 
-const countAntiguedad = (data: EmployeeData[], field: 'antiguedadEmpresa' | 'antiguedadCargo'): ChartData[] => {
-  const categories = ['1 A 5 Años', '6 A 10 Años', '11 A 15 Años', '16 A 20 Años', '21 o más', 'Menos de un año'];
+const contarCategorias = (valores: string[], orden?: string[]): ChartData[] => {
   const counts: Record<string, number> = {};
-  categories.forEach(cat => counts[cat] = 0);
-
-  data.forEach(item => {
-    const category = parseAntiguedad(item[field]);
-    counts[category] = (counts[category] || 0) + 1;
+  valores.forEach(v => { counts[v] = (counts[v] || 0) + 1; });
+  const total = valores.length || 1;
+  const nombres = Object.keys(counts).sort((a, b) => {
+    if (!orden) return counts[b] - counts[a];
+    const ia = orden.indexOf(a), ib = orden.indexOf(b);
+    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
   });
-
-  const total = data.length;
-  return categories.map(name => ({
-    name,
-    value: counts[name] || 0,
-    percentage: Math.round(((counts[name] || 0) / total) * 1000) / 10
-  }));
+  return nombres.map(name => ({ name, value: counts[name], percentage: Math.round((counts[name] / total) * 1000) / 10 }));
 };
 
-const countRangosEdad = (data: EmployeeData[]): ChartData[] => {
-  const categories = ['Menor a 25', '26 A 30', '31 o Más'];
-  const counts: Record<string, number> = {};
-  categories.forEach(cat => counts[cat] = 0);
+const ORDEN_ANTIGUEDAD = ['Menos de un año', '1 a 5 años', '6 a 10 años', '11 a 20 años', '21 o más', SIN_DATO];
+const ORDEN_EDAD = ['18-25 años', '26-35 años', '36-45 años', '46-55 años', 'Más de 55 años', SIN_DATO];
 
-  data.forEach(item => {
-    const category = calculateAgeRange(item.anoNacimiento);
-    counts[category] = (counts[category] || 0) + 1;
-  });
+const countAntiguedad = (data: EmployeeData[], field: 'antiguedadEmpresa' | 'antiguedadCargo'): ChartData[] =>
+  contarCategorias(data.map(item => parseAntiguedad(item[field])), ORDEN_ANTIGUEDAD);
 
-  const total = data.length;
-  return categories.map(name => ({
-    name,
-    value: counts[name] || 0,
-    percentage: Math.round(((counts[name] || 0) / total) * 1000) / 10
-  }));
-};
+const countRangosEdad = (data: EmployeeData[]): ChartData[] =>
+  contarCategorias(data.map(item => calculateAgeRange(item.anoNacimiento)), ORDEN_EDAD);
 
-const countEstrato = (data: EmployeeData[]): ChartData[] => {
-  const categories = ['0', '1', '2', '3', '4', '5', '6', 'Finca', 'No se'];
-  const counts: Record<string, number> = {};
-  categories.forEach(cat => counts[cat] = 0);
+const countEstrato = (data: EmployeeData[]): ChartData[] =>
+  contarCategorias(data.map(item => String(item.estrato ?? '').trim() || SIN_DATO),
+    ['1', '2', '3', '4', '5', '6', 'Finca', 'No sé', SIN_DATO]);
 
-  data.forEach(item => {
-    const value = String(item.estrato || 'No se');
-    if (categories.includes(value)) {
-      counts[value] = (counts[value] || 0) + 1;
-    } else {
-      counts['No se'] = (counts['No se'] || 0) + 1;
-    }
-  });
-
-  const total = data.length;
-  return categories.map(name => ({
-    name,
-    value: counts[name] || 0,
-    percentage: Math.round(((counts[name] || 0) / total) * 1000) / 10
-  }));
-};
-
-const countPersonasACargo = (data: EmployeeData[]): ChartData[] => {
-  const categories = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-  const counts: Record<string, number> = {};
-  categories.forEach(cat => counts[cat] = 0);
-
-  data.forEach(item => {
-    const value = String(item.personasACargo || 0);
-    if (categories.includes(value)) {
-      counts[value] = (counts[value] || 0) + 1;
-    }
-  });
-
-  const total = data.length;
-  return categories.map(name => ({
-    name,
-    value: counts[name] || 0,
-    percentage: Math.round(((counts[name] || 0) / total) * 1000) / 10
-  }));
-};
+// Antes solo contaba de 0 a 9 personas: 10 o más desaparecían y los porcentajes no sumaban 100 %
+const countPersonasACargo = (data: EmployeeData[]): ChartData[] =>
+  contarCategorias(data.map(item => String(item.personasACargo)),
+    Array.from({ length: 31 }, (_, i) => String(i)));
 
 export const parseExcelFile = async (file: File): Promise<EmployeeData[]> => {
   return new Promise((resolve, reject) => {

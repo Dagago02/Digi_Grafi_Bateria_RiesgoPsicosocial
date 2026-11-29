@@ -90,12 +90,11 @@ const EXTRALABORAL_COLUMNS = {
   consolidado: 129,
 };
 
+// Estrés: solo el puntaje total es calificable (documento oficial de baremos, sección 4). Los grupos de
+// síntomas son descriptivos y NO vienen en el Excel: antes se leían de la columna 133, que es el nivel del
+// TOTAL GENERAL, y se mostraban como "síntomas fisiológicos".
 const ESTR_COLUMNS = {
-  fisiologico: 133, // Sintomas Fisiologicos (Missing in some files)
-  social: 135, // Comportamiento Social (Missing in some files)
-  psicologico: 137, // Sintomas Intelectuales y Laborales (Missing in some files)
-  psicoemocional: 139, // Sintomas Psicoemocionales (Missing in some files)
-  consolidado: 131, // Updated from 141 based on Libro1 analysis
+  consolidado: 131,
 };
 
 const normalizeRiskLevel = (value: string | undefined): NivelRiesgo | null => {
@@ -193,6 +192,12 @@ export const parseIntralaboralData = async (file: File): Promise<IntralaboralSta
         // Separar filas por Forma A y Forma B (Forma A tiene datos en columnas 24-71, Forma B en 72+)
         const formaARows = dataRows.filter(row => row[FORMA_A_COLUMNS.caracteristicasLiderazgo]);
         const formaBRows = dataRows.filter(row => row[FORMA_B_COLUMNS.caracteristicasLiderazgo]);
+        if (formaARows.length + formaBRows.length === 0) {
+          throw new Error(
+            'El archivo no tiene el formato esperado: no se encontraron resultados intralaborales (Forma A o B) ' +
+            'en las columnas del Excel que exporta esta aplicación ("Exportar Base de Datos Excel").'
+          );
+        }
 
         const stats: IntralaboralStats = {
           dimensiones_A: {
@@ -270,14 +275,18 @@ export const parseIntralaboralData = async (file: File): Promise<IntralaboralSta
           total: rows.length,
         });
 
-        const calculateStress = (rows: any[][]) => ({
-          fisiologico: countRiskLevels(rows, ESTR_COLUMNS.fisiologico, 'Síntomas Fisiológicos'),
-          social: countRiskLevels(rows, ESTR_COLUMNS.social, 'Comportamiento Social'),
-          psicologico: countRiskLevels(rows, ESTR_COLUMNS.psicologico, 'Síntomas Intelectuales y Laborales'),
-          psicoemocional: countRiskLevels(rows, ESTR_COLUMNS.psicoemocional, 'Síntomas Psicoemocionales'),
-          consolidadoEstres: countRiskLevels(rows, ESTR_COLUMNS.consolidado, 'Consolidado Estrés'),
-          total: rows.length,
-        });
+        const calculateStress = (rows: any[][]) => {
+          const consolidadoEstres = countRiskLevels(rows, ESTR_COLUMNS.consolidado, 'Consolidado Estrés');
+          return {
+            fisiologico: createEmptyRiskData('Síntomas Fisiológicos'),
+            social: createEmptyRiskData('Comportamiento Social'),
+            psicologico: createEmptyRiskData('Síntomas Intelectuales y Laborales'),
+            psicoemocional: createEmptyRiskData('Síntomas Psicoemocionales'),
+            consolidadoEstres,
+            total: consolidadoEstres.total,
+            noCalculable: rows.length - consolidadoEstres.total,
+          };
+        };
 
         const extralaboralA = calculateExtralaboral(formaARows);
         const extralaboralB = calculateExtralaboral(formaBRows);
@@ -466,64 +475,25 @@ export const extractIndividualReports = async (file: File): Promise<Intralaboral
 
 
 
-// Baremos definitions (risk level thresholds)
-const BAREMOS_A = {
-  'Liderazgo y relaciones sociales en el trabajo': [9.2, 17.8, 25.7, 34.8], //cambiada
-  'Control sobre el trabajo': [10.8, 19.1, 29.9, 40.6], //cambiada
-  'Demandas del trabajo': [28.6, 35.1, 41.6, 47.6], //cambiada
-  'Recompensas': [4.6, 11.5, 20.6, 29.6], //cambiada
-  'Características del liderazgo': [3.9, 15.5, 30.9, 46.3],  // cambiada
-  'Relaciones sociales en el trabajo': [5.5, 16.2, 25.1, 37.6], //cambiada
-  'Retroalimentación del desempeño': [14, 25.1, 40.1, 55.1], //cambiada
-  'Relación con los colaboradores': [13.9, 25, 33.4, 47.3], //cambiada
-  'Claridad de rol': [1, 10.8, 21.5, 39.4], //cambiada
-  'Capacitación': [1, 16, 33.4, 50.1], //cambiada
-  'Participación y manejo del cambio': [12.5, 24.9, 37.5, 50.0],//cambiada
-  'Oportunidades para el uso y desarrollo de habilidades y conocimientos': [1, 6.3, 18.8, 31.3], //cambiada
-  'Control y autonomía sobre el trabajo': [8.4, 25.1, 41.8, 58.4], //cambiada
-  'Demandas ambientales y de esfuerzo físico': [14.6, 22.9, 31.3, 39.6], //cambiada
-  'Demandas emocionales': [16.7, 25.0, 33.3, 47.2], //cambiada
-  'Demandas cuantitativas': [24.9, 33.3, 45.8, 54.2], //cambiada
-  'Influencia del trabajo sobre el entorno extralaboral': [18.8, 31.4, 43.9, 50.1], //cambiada
-  'Exigencias de responsabilidad del cargo': [37.5, 54.2, 66.7, 79.2], //cambiada
-  'Demandas de carga mental': [60.0, 70.0, 80.0, 90.0], //cambiada
-  'Consistencia del rol': [15.1, 25, 35.1, 45.1], //cambiada
-  'Demandas de la jornada de trabajo': [8.3, 25.0, 33.3, 50.0], //cambiada
-  'Recompensas derivadas de la pertenencia a la organización y del trabajo que se realiza': [1, 5.0, 10.0, 20.0], //cambiada
-  'Reconocimiento y compensación': [4.2, 16.7, 25.0, 37.5], //cambiada
-  'PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral': [18.9, 26.0, 31.6, 38.1], //cambiada
+// Baremos: se usan los OFICIALES que entrega el backend (/results/baremos-oficiales), los mismos del motor.
+// Antes había aquí una copia escrita a mano con varios valores distintos al documento oficial.
+export type BaremosOficiales = Record<'A' | 'B', Record<string, [number, number, string][]>>;
+
+// Nombre mostrado en la tabla -> nombre en los baremos del motor (solo los que cambian)
+const NOMBRE_BAREMO: Record<string, string> = {
+  'Recompensas derivadas de la pertenencia a la organización y del trabajo que se realiza':
+    'Recompensas derivadas de la pertenencia a la organización',
+  'PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral': 'total',
 };
 
-const BAREMOS_B = {
-  'Liderazgo y relaciones sociales en el trabajo': [8.3, 17.7, 26.8, 38.4], //cambiada
-  'Control sobre el trabajo': [19.5, 26.5, 34.8, 43.2], //cambiada
-  'Demandas del trabajo': [27.0, 33.4, 37.9, 44.3], //cambiada
-  'Recompensas': [2.6, 10.1, 17.6, 27.6], //cambiada
-  'Características del liderazgo': [3.9, 13.6, 25.1, 38.6], //cambiada
-  'Relaciones sociales en el trabajo': [6.4, 14.7, 27.2, 37.5], //cambiada
-  'Retroalimentación del desempeño': [5.1, 20, 30.0, 50.0], //cambiada 
-  'Claridad de rol': [1, 5.1, 15, 30], //cambiada
-  'Capacitación': [1, 16.7, 25.1, 50.1], //cambiada
-  'Participación y manejo del cambio': [16.7, 33.3, 41.7, 58.4], //cambiada
-  'Oportunidades para el uso y desarrollo de habilidades y conocimientos': [12.5, 25.0, 37.5, 56.4], //cambiada
-  'Control y autonomía sobre el trabajo': [33.4, 50.1, 66.8, 75.1], //cambiada
-  'Demandas ambientales y de esfuerzo físico': [23, 31.4, 39.7, 48], //cambiada
-  'Demandas emocionales': [19.4, 27.8, 38.9, 47.3], //cambiada
-  'Demandas cuantitativas': [16.7, 33.3, 41.7, 50.0], //cambiada
-  'Influencia del trabajo sobre el entorno extralaboral': [12.5, 25.0, 37.5, 50.0], //cambiada
-  'Demandas de carga mental': [50.0, 65.1, 75.1, 85.1], //cambiada
-  'Demandas de la jornada de trabajo': [25.0, 37.5, 45.8, 58.3], //cambiada
-  'Recompensas derivadas de la pertenencia a la organización y del trabajo que se realiza': [1.0, 6.4, 12.6, 18.9], //cambiada
-  'Reconocimiento y compensación': [1, 12.6, 25.0, 37.6], //cambiada
-  'PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral': [20.7, 26.1, 31.3, 38.1], //cambiada
-};
+/** Redondeo a 1 decimal, 5 hacia arriba (igual que el motor: 6,25 -> 6,3). */
+const round1 = (x: number): number => Math.round(Number((x * 10).toPrecision(12))) / 10;
 
-function getRiskLevel(score: number, thresholds: number[]): string {
-  if (score <= thresholds[0]) return 'Sin riesgo';
-  if (score <= thresholds[1]) return 'Riesgo bajo';
-  if (score <= thresholds[2]) return 'Riesgo medio';
-  if (score <= thresholds[3]) return 'Riesgo alto';
-  return 'Riesgo muy alto';
+/** Nivel de riesgo según el baremo oficial (rangos cerrados min-max sobre el puntaje redondeado). */
+function getRiskLevel(score: number, baremo: [number, number, string][]): string {
+  const r = round1(score);
+  const fila = baremo.find(([min, max]) => r >= min && r <= max);
+  return fila ? fila[2] : 'N/A';
 }
 
 export interface DepartmentBaremosData {
@@ -542,7 +512,7 @@ export interface BaremosCell {
   riskLevel: string;
 }
 
-export const calculateDepartmentAverages = async (file: File): Promise<DepartmentBaremosData> => {
+export const calculateDepartmentAverages = async (file: File, baremos: BaremosOficiales): Promise<DepartmentBaremosData> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -553,11 +523,11 @@ export const calculateDepartmentAverages = async (file: File): Promise<Departmen
         const worksheet = workbook.Sheets[sheetName];
         const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
 
+        // Igual que la tabla de baremos de la app: área vacía = "No especificado"
+        const deptDe = (r: any[]) => String(r[20] ?? '').trim() || 'No especificado';
+        const filasDatos = jsonData.slice(1).filter(r => r && r.length > 70);
         const departments = new Set<string>();
-        jsonData.slice(1).forEach(row => {
-          const dept = String(row[20] || '').trim();
-          if (dept && dept !== '') departments.add(dept);
-        });
+        filasDatos.forEach(row => departments.add(deptDe(row)));
 
         const deptArray = Array.from(departments).sort();
 
@@ -626,7 +596,7 @@ export const calculateDepartmentAverages = async (file: File): Promise<Departmen
           };
 
           deptArray.forEach(dept => {
-            const deptRows = jsonData.slice(1).filter(r => String(r[20] || '').trim() === dept);
+            const deptRows = filasDatos.filter(r => deptDe(r) === dept);
 
             let scoreA: number | null = null;
             if (dimA) {
@@ -637,7 +607,7 @@ export const calculateDepartmentAverages = async (file: File): Promise<Departmen
 
               if (validValues.length > 0) {
                 const sum = validValues.reduce((acc, v) => acc + v, 0);
-                scoreA = sum / validValues.length;
+                scoreA = round1(sum / validValues.length);
               }
             }
 
@@ -650,12 +620,13 @@ export const calculateDepartmentAverages = async (file: File): Promise<Departmen
 
               if (validValues.length > 0) {
                 const sum = validValues.reduce((acc, v) => acc + v, 0);
-                scoreB = sum / validValues.length;
+                scoreB = round1(sum / validValues.length);
               }
             }
 
-            const baremoA = BAREMOS_A[dimName as keyof typeof BAREMOS_A];
-            const baremoB = BAREMOS_B[dimName as keyof typeof BAREMOS_B];
+            const clave = NOMBRE_BAREMO[dimName] ?? dimName;
+            const baremoA = baremos.A[clave];
+            const baremoB = baremos.B[clave];
 
             row.values[dept] = {
               formaA: {

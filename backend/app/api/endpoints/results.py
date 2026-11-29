@@ -159,3 +159,21 @@ def get_evaluation_baremos_departamento(evaluation_id: int, db: Session = Depend
     """Promedio del puntaje transformado por dimensión/dominio y departamento, clasificado con los baremos."""
     _evaluation_or_404(db, evaluation_id)
     return calculate_baremos_por_departamento(evaluation_id, db)
+
+
+@router.get("/baremos-oficiales")
+def get_baremos_oficiales():
+    """
+    Baremos oficiales del intralaboral (dimensiones, dominios y total) por forma, tal como los usa el motor.
+    La página "Base Externa" los usa para clasificar promedios: así hay una sola fuente de baremos.
+    Formato: {"A": {nombre: [[min, max, nivel], ...]}, "B": {...}}; el total va con la clave "total".
+    """
+    from app.calculations import intralaboral as I
+    return {
+        forma: {
+            **getattr(I, f"BAREMOS_DIMENSIONES_FORMA_{forma}"),
+            **getattr(I, f"BAREMOS_DOMINIOS_FORMA_{forma}"),
+            "total": getattr(I, f"BAREMOS_TOTAL_FORMA_{forma}"),
+        }
+        for forma in ("A", "B")
+    }
