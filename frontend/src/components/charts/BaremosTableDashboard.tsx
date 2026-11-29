@@ -197,10 +197,11 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                 </div>
                 <div className="card-body print-container" style={{ padding: '0 24px 24px 24px' }}>
                     <div style={{ overflowX: 'auto', paddingBottom: '16px' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                        {/* Ancho según contenido y centrada: con pocos departamentos la tabla no se estira; si no cabe, se desplaza en horizontal */}
+                        <table style={{ width: 'auto', margin: '0 auto', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                             <thead>
                                 <tr style={{ backgroundColor: 'var(--overlay-2)' }}>
-                                    <th style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', padding: '8px', textAlign: 'left', fontWeight: 600, minWidth: '300px' }}>
+                                    <th style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', padding: '8px', textAlign: 'left', fontWeight: 600, width: '300px', minWidth: '300px', maxWidth: '300px' }}>
                                         Factor intralaboral
                                     </th>
                                     {displayedDepartments.map(dept => (
@@ -213,8 +214,8 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                                     <th style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', padding: '4px' }}></th>
                                     {displayedDepartments.map(dept => (
                                         <React.Fragment key={dept}>
-                                            <th style={{ border: '1px solid var(--border-color)', padding: '6px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 500 }}>Forma A</th>
-                                            <th style={{ border: '1px solid var(--border-color)', padding: '6px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 500 }}>Forma B</th>
+                                            <th style={{ border: '1px solid var(--border-color)', padding: '6px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 500, width: '64px', minWidth: '64px' }}>Forma A</th>
+                                            <th style={{ border: '1px solid var(--border-color)', padding: '6px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 500, width: '64px', minWidth: '64px' }}>Forma B</th>
                                         </React.Fragment>
                                     ))}
                                 </tr>
@@ -227,6 +228,7 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                                             backgroundColor: row.isDomain ? 'var(--bg-secondary)' : 'var(--bg-primary)', 
                                             border: '1px solid var(--border-color)', 
                                             padding: '8px',
+                                            width: '300px', minWidth: '300px', maxWidth: '300px',
                                             fontWeight: row.isDomain ? 700 : 400,
                                             textTransform: row.isDomain ? 'uppercase' : 'none',
                                             paddingLeft: row.isDomain ? '8px' : '24px'
