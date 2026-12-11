@@ -14,7 +14,7 @@ from app.schemas.result import ResultResponse, ParticipantResultsSummary, Evalua
 from app.calculations.calculator import calculate_participant_results
 from app.calculations.dashboard_stats import generate_dashboard_stats
 from app.reports.excel_exporter import generate_evaluation_excel
-from app.calculations.baremos_stats import calculate_baremos_por_departamento
+from app.calculations.baremos_stats import baremos_por_forma, calculate_baremos_por_departamento
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -156,7 +156,7 @@ def get_evaluation_dashboard_stats(evaluation_id: int, db: Session = Depends(get
 
 @router.get("/evaluation/{evaluation_id}/baremos-por-departamento")
 def get_evaluation_baremos_departamento(evaluation_id: int, db: Session = Depends(get_db)):
-    """Promedio del puntaje transformado por dimensión/dominio y departamento, clasificado con los baremos."""
+    """Semáforos intralaboral, extralaboral y de estrés: promedio por sección y total, clasificados con los baremos."""
     _evaluation_or_404(db, evaluation_id)
     return calculate_baremos_por_departamento(evaluation_id, db)
 
@@ -164,16 +164,8 @@ def get_evaluation_baremos_departamento(evaluation_id: int, db: Session = Depend
 @router.get("/baremos-oficiales")
 def get_baremos_oficiales():
     """
-    Baremos oficiales del intralaboral (dimensiones, dominios y total) por forma, tal como los usa el motor.
+    Baremos oficiales de las filas de los tres semáforos, por forma, tal como los usa el motor.
     La página "Base Externa" los usa para clasificar promedios: así hay una sola fuente de baremos.
-    Formato: {"A": {nombre: [[min, max, nivel], ...]}, "B": {...}}; el total va con la clave "total".
+    Formato: {"A": {nombre de la fila: [[min, max, nivel], ...]}, "B": {...}}.
     """
-    from app.calculations import intralaboral as I
-    return {
-        forma: {
-            **getattr(I, f"BAREMOS_DIMENSIONES_FORMA_{forma}"),
-            **getattr(I, f"BAREMOS_DOMINIOS_FORMA_{forma}"),
-            "total": getattr(I, f"BAREMOS_TOTAL_FORMA_{forma}"),
-        }
-        for forma in ("A", "B")
-    }
+    return baremos_por_forma()

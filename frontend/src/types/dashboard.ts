@@ -71,3 +71,24 @@ export interface DashboardResponse {
   demographics: DashboardDemographics;
   intralaboral: IntralaboralStats;
 }
+
+export interface BaremosCell {
+  score: number | null;
+  riskLevel: string;
+}
+
+export interface BaremosRow {
+  dimension: string;
+  isDomain: boolean;
+  values: Record<string, { formaA: BaremosCell; formaB: BaremosCell }>;
+  /** Toda la empresa: promedio de los promedios de las secciones. */
+  total: { formaA: BaremosCell; formaB: BaremosCell };
+}
+
+/** Los tres semáforos por sección. `rows` es el intralaboral. */
+export interface DepartmentBaremosData {
+  departments: string[];
+  rows: BaremosRow[];
+  extralaboral: BaremosRow[];
+  estres: BaremosRow[];
+}

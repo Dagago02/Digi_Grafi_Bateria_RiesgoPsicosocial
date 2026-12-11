@@ -16,6 +16,15 @@ export interface Version {
 
 export const VERSIONES: Version[] = [
   {
+    numero: '1.2.0',
+    fecha: '2026-12-10',
+    cambios: [
+      'Baremos: ahora hay tres semáforos: intralaboral, extralaboral y estrés, en Resultados y en Base Externa.',
+      'Baremos: nueva columna TOTAL con el resultado de toda la empresa. Es el promedio de las secciones y no cambia al filtrar.',
+      'Baremos: el Excel que se exporta trae una hoja por cada semáforo, y al imprimir la tabla se ajusta al ancho de la hoja.',
+    ],
+  },
+  {
     numero: '1.1.0',
     fecha: '2026-12-10',
     cambios: [

@@ -3,8 +3,7 @@ import { UploadCloud, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { parseExcelFile, calculateStats } from '../utils/external-parsers/excelParser';
 import { parseIntralaboralData, calculateDepartmentAverages, BaremosOficiales } from '../utils/external-parsers/intralaboralParser';
 import api, { mensajeError } from '../services/api';
-import { DashboardResponse } from '../types/dashboard';
-import { DepartmentBaremosData } from '../components/charts/BaremosTableDashboard';
+import { DashboardResponse, DepartmentBaremosData } from '../types/dashboard';
 
 // Dashboard Components
 import { Dashboard } from '../components/Dashboard';
@@ -59,7 +58,7 @@ export const ExternalDB: React.FC = () => {
         demographics,
         intralaboral
       });
-      setBaremosData(baremos as any);
+      setBaremosData(baremos);
 
     } catch (err: any) {
       console.error(err);

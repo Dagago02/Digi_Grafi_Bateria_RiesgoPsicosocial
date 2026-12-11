@@ -52,8 +52,8 @@ export const getRiskLevelFromText = (text: string): RiskLevel => {
     if (l.includes('muy alto')) return 'muyAlto';
     if (l.includes('alto')) return 'alto';
     if (l.includes('medio')) return 'medio';
-    if (l.includes('bajo')) return 'bajo';
     if (l.includes('sin riesgo') || l.includes('despreciable') || l.includes('muy bajo')) return 'sinRiesgo';
+    if (l.includes('bajo')) return 'bajo';
     return 'na';
 };
 

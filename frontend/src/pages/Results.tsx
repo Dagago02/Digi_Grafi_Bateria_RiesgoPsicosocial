@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, AlertTriangle, RefreshCw, CheckCircle2 } from 'lucide-react';
 import api, { mensajeError } from '../services/api';
-import { DashboardResponse } from '../types/dashboard';
+import { DashboardResponse, DepartmentBaremosData } from '../types/dashboard';
 
 // Dashboard Components
 import { Dashboard } from '../components/Dashboard';
@@ -9,7 +9,7 @@ import { IntralaboralDashboard } from '../components/IntralaboralDashboard';
 import { ExtralaboralDashboard } from '../components/ExtralaboralDashboard';
 import { StressDashboard } from '../components/StressDashboard';
 import { CombinedDashboard } from '../components/CombinedDashboard';
-import { BaremosTableDashboard, DepartmentBaremosData } from '../components/charts/BaremosTableDashboard';
+import { BaremosTableDashboard } from '../components/charts/BaremosTableDashboard';
 
 interface Company {
   id: number;

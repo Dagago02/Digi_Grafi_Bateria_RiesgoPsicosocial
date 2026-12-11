@@ -192,6 +192,8 @@ La segunda solo lee datos, y necesita al menos una evaluación con participantes
 
 Según la **Regla 1** del proyecto, los cálculos y las opciones de respuesta se basan **únicamente** en la documentación oficial de `official_data/`. Esos archivos son la fuente de verdad y no se modifican.
 
+**Semáforos** (pestaña Baremos, en Resultados y en Base Externa): hay uno intralaboral, uno extralaboral y uno de estrés. Cada celda es el promedio de la sección, clasificado con los baremos oficiales. La columna **TOTAL** es toda la empresa: el **promedio de los promedios de las secciones**, así que cada sección pesa igual aunque tenga distinto número de personas. No cambia al filtrar secciones.
+
 **Cuestionarios** (en `official_data/`):
 - Ficha de datos generales: `ficha_datos_generales.json`
 - Intralaboral Forma A: `cuestionario_intralaboral_forma_a.json`

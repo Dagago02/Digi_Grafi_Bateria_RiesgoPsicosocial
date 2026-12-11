@@ -1,43 +1,153 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Eye, Hash, Download, Printer, Filter } from 'lucide-react';
-import { RISK_LEVELS, getRiskChartColor } from '../../utils/riskColors';
+import { getRiskChartColor } from '../../utils/riskColors';
+import { BaremosCell, BaremosRow, DepartmentBaremosData } from '../../types/dashboard';
 import * as XLSX from 'xlsx';
-
-export interface DepartmentBaremosData {
-    departments: string[];
-    rows: {
-        dimension: string;
-        isDomain: boolean;
-        values: {
-            [department: string]: {
-                formaA: { score: number | null; riskLevel: string };
-                formaB: { score: number | null; riskLevel: string };
-            }
-        }
-    }[];
-}
 
 interface BaremosTableDashboardProps {
     data: DepartmentBaremosData | null;
 }
 
-const getRiskColorValue = (level: string): string => {
-    return getRiskChartColor(level);
+const LEYENDA_RIESGO = ['Sin riesgo', 'Riesgo bajo', 'Riesgo medio', 'Riesgo alto', 'Riesgo muy alto'];
+const LEYENDA_ESTRES = ['Muy bajo', 'Bajo', 'Medio', 'Alto', 'Muy alto'];
+
+const getSemaforos = (data: DepartmentBaremosData) => [
+    { titulo: 'Intralaboral', filas: data.rows, leyenda: LEYENDA_RIESGO },
+    { titulo: 'Extralaboral', filas: data.extralaboral, leyenda: LEYENDA_RIESGO },
+    { titulo: 'Estrés', filas: data.estres, leyenda: LEYENDA_ESTRES },
+];
+
+const borde = '1px solid var(--border-color)';
+// La columna TOTAL se separa de las secciones con una línea más gruesa
+const bordeTotal = '3px solid var(--border-focus)';
+
+// TOTAL queda fijo a la derecha: con muchas secciones se ve sin desplazarse
+const ANCHO_TOTAL = 76;
+const fijoDerecha = (right: number): React.CSSProperties => ({
+    position: 'sticky', right, zIndex: 10, backgroundColor: 'var(--bg-tertiary)',
+    width: `${ANCHO_TOTAL}px`, minWidth: `${ANCHO_TOTAL}px`, maxWidth: `${ANCHO_TOTAL}px`,
+});
+
+// Al imprimir, la tabla se reduce para que quepa a lo ancho en una hoja horizontal (aprox. 1000 px)
+const escalaImpresion = (secciones: number) => Math.min(0.85, 1000 / (330 + 140 * secciones + 2 * ANCHO_TOTAL));
+
+const Circulo = ({ nivel, title }: { nivel: string; title?: string }) => (
+    <div
+        style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: getRiskChartColor(nivel), border: '1px solid var(--overlay-3)', flexShrink: 0, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+        title={title}
+    />
+);
+
+const Celda = ({ celda, showNumbers, esTotal = false, primera = false }: {
+    celda: BaremosCell; showNumbers: boolean; esTotal?: boolean; primera?: boolean;
+}) => (
+    <td className={esTotal ? 'sticky' : undefined} style={{
+        border: borde, padding: '8px', textAlign: 'center',
+        ...(esTotal && fijoDerecha(primera ? ANCHO_TOTAL : 0)),
+        ...(esTotal && primera && { borderLeft: bordeTotal }),
+    }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+            {celda.score === null ? (
+                <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-secondary)' }}>N/A</span>
+            ) : (
+                <>
+                    <Circulo nivel={celda.riskLevel} title={`${celda.riskLevel}: ${celda.score.toFixed(1)}`} />
+                    {showNumbers && (
+                        <span style={{ fontSize: '0.75rem', fontWeight: esTotal ? 700 : 500 }}>{celda.score.toFixed(1)}</span>
+                    )}
+                </>
+            )}
+        </div>
+    </td>
+);
+
+const TablaSemaforo = ({ titulo, filas, leyenda, secciones, showNumbers }: {
+    titulo: string; filas: BaremosRow[]; leyenda: string[]; secciones: string[]; showNumbers: boolean;
+}) => {
+    const estiloForma: React.CSSProperties = { border: borde, padding: '6px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 500, width: '64px', minWidth: '64px' };
+    return (
+        <section className="semaforo" style={{ marginBottom: '40px', '--escala-impresion': escalaImpresion(secciones.length) } as React.CSSProperties}>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 700, textAlign: 'center', margin: '0 0 12px' }}>{titulo}</h3>
+            <div className="semaforo-tabla" style={{ overflowX: 'auto', paddingBottom: '16px' }}>
+                {/* Ancho según contenido y centrada: con pocas secciones la tabla no se estira; si no cabe, se desplaza en horizontal */}
+                <table style={{ width: 'auto', margin: '0 auto', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                    <thead>
+                        <tr style={{ backgroundColor: 'var(--overlay-2)' }}>
+                            <th className="sticky" style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: borde, padding: '8px', textAlign: 'left', fontWeight: 600, width: '300px', minWidth: '300px', maxWidth: '300px' }}>
+                                Factor {titulo.toLowerCase()}
+                            </th>
+                            {secciones.map(dept => (
+                                <th key={dept} colSpan={2} style={{ border: borde, padding: '8px', textAlign: 'center', fontWeight: 600 }}>{dept}</th>
+                            ))}
+                            <th className="sticky" colSpan={2} style={{ border: borde, borderLeft: bordeTotal, padding: '8px', textAlign: 'center', fontWeight: 700, position: 'sticky', right: 0, zIndex: 10, backgroundColor: 'var(--bg-tertiary)' }} title="Toda la empresa: promedio de todas las secciones">
+                                TOTAL
+                            </th>
+                        </tr>
+                        <tr style={{ backgroundColor: 'var(--overlay-1)' }}>
+                            <th className="sticky" style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: borde, padding: '4px' }}></th>
+                            {secciones.map(dept => (
+                                <React.Fragment key={dept}>
+                                    <th style={estiloForma}>Forma A</th>
+                                    <th style={estiloForma}>Forma B</th>
+                                </React.Fragment>
+                            ))}
+                            <th className="sticky" style={{ ...estiloForma, ...fijoDerecha(ANCHO_TOTAL), borderLeft: bordeTotal }}>Forma A</th>
+                            <th className="sticky" style={{ ...estiloForma, ...fijoDerecha(0) }}>Forma B</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filas.map(row => {
+                            const esPuntajeTotal = row.dimension.startsWith('PUNTAJE TOTAL');
+                            return (
+                                <tr key={row.dimension} style={{ backgroundColor: row.isDomain ? 'rgba(245, 158, 11, 0.1)' : 'transparent' }}>
+                                    <td className="sticky" style={{
+                                        position: 'sticky', left: 0, zIndex: 10,
+                                        backgroundColor: row.isDomain ? 'var(--bg-secondary)' : 'var(--bg-primary)',
+                                        border: borde,
+                                        padding: '8px',
+                                        width: '300px', minWidth: '300px', maxWidth: '300px',
+                                        fontWeight: row.isDomain || esPuntajeTotal ? 700 : 400,
+                                        textTransform: row.isDomain ? 'uppercase' : 'none',
+                                        paddingLeft: row.isDomain || esPuntajeTotal ? '8px' : '24px'
+                                    }}>
+                                        {row.dimension}
+                                    </td>
+                                    {secciones.map(dept => (
+                                        <React.Fragment key={dept}>
+                                            <Celda celda={row.values[dept].formaA} showNumbers={showNumbers} />
+                                            <Celda celda={row.values[dept].formaB} showNumbers={showNumbers} />
+                                        </React.Fragment>
+                                    ))}
+                                    <Celda celda={row.total.formaA} showNumbers={showNumbers} esTotal primera />
+                                    <Celda celda={row.total.formaB} showNumbers={showNumbers} esTotal />
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+            <div style={{ marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center', fontSize: '0.75rem' }}>
+                {leyenda.map(nivel => (
+                    <div key={nivel} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <Circulo nivel={nivel} />
+                        <span>{nivel}</span>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
 };
 
 export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
     const [showNumbers, setShowNumbers] = useState(false);
     const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
-    const [isInitialized, setIsInitialized] = useState(false);
     const [isFilterOpen, setIsFilterOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
+    // Al cargar otra evaluación o archivo se muestran de nuevo todas sus secciones
     useEffect(() => {
-        if (data && data.departments.length > 0 && !isInitialized) {
-            setSelectedDepartments(data.departments);
-            setIsInitialized(true);
-        }
-    }, [data, isInitialized]);
+        setSelectedDepartments(data?.departments ?? []);
+    }, [data]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -65,40 +175,27 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
         }
     };
 
-    const displayedDepartments = selectedDepartments;
+    const displayedDepartments = (data?.departments ?? []).filter(d => selectedDepartments.includes(d));
 
     const exportToExcel = () => {
         if (!data) return;
 
-        const header1 = ['Factor intralaboral'];
-        const header2 = [''];
-
-        data.departments.forEach(dept => {
-            header1.push(dept, '');
-            header2.push('Forma A', 'Forma B');
-        });
-
-        const rows = data.rows.map(row => {
-            const rowData = [row.dimension];
-            data.departments.forEach(dept => {
-                const cell = row.values[dept];
-                const valA = cell.formaA.score !== null ? `${cell.formaA.score.toFixed(1)} (${cell.formaA.riskLevel})` : 'N/A';
-                const valB = cell.formaB.score !== null ? `${cell.formaB.score.toFixed(1)} (${cell.formaB.riskLevel})` : 'N/A';
-                rowData.push(valA, valB);
-            });
-            return rowData;
-        });
-
-        const worksheet = XLSX.utils.aoa_to_sheet([header1, header2, ...rows]);
-        const merges = [];
-        for (let i = 0; i < data.departments.length; i++) {
-            const startCol = 1 + (i * 2);
-            merges.push({ s: { r: 0, c: startCol }, e: { r: 0, c: startCol + 1 } });
-        }
-        worksheet['!merges'] = merges;
-
+        // Una hoja por semáforo, siempre con todas las secciones (el filtro solo afecta a la pantalla)
+        const texto = (c: BaremosCell) => c.score !== null ? `${c.score.toFixed(1)} (${c.riskLevel})` : 'N/A';
+        const columnas = [...data.departments, 'TOTAL'];
         const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Baremos');
+        getSemaforos(data).forEach(({ titulo, filas }) => {
+            const worksheet = XLSX.utils.aoa_to_sheet([
+                [`Factor ${titulo.toLowerCase()}`, ...columnas.flatMap(c => [c, ''])],
+                ['', ...columnas.flatMap(() => ['Forma A', 'Forma B'])],
+                ...filas.map(row => [
+                    row.dimension,
+                    ...[...data.departments.map(d => row.values[d]), row.total].flatMap(v => [texto(v.formaA), texto(v.formaB)]),
+                ]),
+            ]);
+            worksheet['!merges'] = columnas.map((_, i) => ({ s: { r: 0, c: 1 + i * 2 }, e: { r: 0, c: 2 + i * 2 } }));
+            XLSX.utils.book_append_sheet(workbook, worksheet, titulo);
+        });
 
         XLSX.writeFile(workbook, `Baremos_por_Departamento_${new Date().toISOString().slice(0, 10)}.xlsx`);
     };
@@ -123,7 +220,7 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                         <div>
                             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Baremos por Departamento</h2>
                             <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
-                                Promedios de puntajes transformados clasificados por nivel de riesgo
+                                Promedios de puntajes transformados clasificados por nivel de riesgo. TOTAL: toda la empresa (promedio de las secciones).
                             </p>
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }} className="print:hidden">
@@ -187,7 +284,10 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                             .print-container, .print-container * { visibility: visible; }
                             .print-container { position: absolute; left: 0; top: 0; width: 100%; }
                             @page { size: landscape; margin: 1cm; }
-                            table { font-size: 8pt !important; width: 100% !important; border-collapse: collapse !important; }
+                            .semaforo + .semaforo { break-before: page; }
+                            .semaforo-tabla { overflow: visible !important; }
+                            .semaforo-tabla table { zoom: var(--escala-impresion); width: auto !important; }
+                            table { font-size: 8pt !important; border-collapse: collapse !important; }
                             th, td { padding: 4px !important; border: 1px solid #475569 !important; }
                             .sticky { position: static !important; }
                             .rounded-full { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
@@ -196,118 +296,15 @@ export const BaremosTableDashboard = ({ data }: BaremosTableDashboardProps) => {
                     `}} />
                 </div>
                 <div className="card-body print-container" style={{ padding: '0 24px 24px 24px' }}>
-                    <div style={{ overflowX: 'auto', paddingBottom: '16px' }}>
-                        {/* Ancho según contenido y centrada: con pocos departamentos la tabla no se estira; si no cabe, se desplaza en horizontal */}
-                        <table style={{ width: 'auto', margin: '0 auto', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-                            <thead>
-                                <tr style={{ backgroundColor: 'var(--overlay-2)' }}>
-                                    <th style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', padding: '8px', textAlign: 'left', fontWeight: 600, width: '300px', minWidth: '300px', maxWidth: '300px' }}>
-                                        Factor intralaboral
-                                    </th>
-                                    {displayedDepartments.map(dept => (
-                                        <th key={dept} colSpan={2} style={{ border: '1px solid var(--border-color)', padding: '8px', textAlign: 'center', fontWeight: 600 }}>
-                                            {dept}
-                                        </th>
-                                    ))}
-                                </tr>
-                                <tr style={{ backgroundColor: 'var(--overlay-1)' }}>
-                                    <th style={{ position: 'sticky', left: 0, zIndex: 10, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', padding: '4px' }}></th>
-                                    {displayedDepartments.map(dept => (
-                                        <React.Fragment key={dept}>
-                                            <th style={{ border: '1px solid var(--border-color)', padding: '6px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 500, width: '64px', minWidth: '64px' }}>Forma A</th>
-                                            <th style={{ border: '1px solid var(--border-color)', padding: '6px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 500, width: '64px', minWidth: '64px' }}>Forma B</th>
-                                        </React.Fragment>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {data.rows.map((row, idx) => (
-                                    <tr key={idx} style={{ backgroundColor: row.isDomain ? 'rgba(245, 158, 11, 0.1)' : 'transparent' }}>
-                                        <td style={{ 
-                                            position: 'sticky', left: 0, zIndex: 10, 
-                                            backgroundColor: row.isDomain ? 'var(--bg-secondary)' : 'var(--bg-primary)', 
-                                            border: '1px solid var(--border-color)', 
-                                            padding: '8px',
-                                            width: '300px', minWidth: '300px', maxWidth: '300px',
-                                            fontWeight: row.isDomain ? 700 : 400,
-                                            textTransform: row.isDomain ? 'uppercase' : 'none',
-                                            paddingLeft: row.isDomain ? '8px' : '24px'
-                                        }}>
-                                            {row.dimension}
-                                        </td>
-                                        {displayedDepartments.map(dept => {
-                                            const cellData = row.values[dept];
-                                            return (
-                                                <React.Fragment key={dept}>
-                                                    <td style={{ border: '1px solid var(--border-color)', padding: '8px', textAlign: 'center' }}>
-                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                                                            {cellData.formaA.score === null ? (
-                                                                <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-secondary)' }}>N/A</span>
-                                                            ) : (
-                                                                <>
-                                                                    <div
-                                                                        style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: getRiskColorValue(cellData.formaA.riskLevel), border: '1px solid var(--overlay-3)', flexShrink: 0, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
-                                                                        title={`${cellData.formaA.riskLevel}: ${cellData.formaA.score.toFixed(1)}`}
-                                                                    />
-                                                                    {showNumbers && (
-                                                                        <span style={{ fontSize: '0.75rem', fontWeight: 500 }}>
-                                                                            {cellData.formaA.score.toFixed(1)}
-                                                                        </span>
-                                                                    )}
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td style={{ border: '1px solid var(--border-color)', padding: '8px', textAlign: 'center' }}>
-                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                                                            {cellData.formaB.score === null ? (
-                                                                <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-secondary)' }}>N/A</span>
-                                                            ) : (
-                                                                <>
-                                                                    <div
-                                                                        style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: getRiskColorValue(cellData.formaB.riskLevel), border: '1px solid var(--overlay-3)', flexShrink: 0, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
-                                                                        title={`${cellData.formaB.riskLevel}: ${cellData.formaB.score.toFixed(1)}`}
-                                                                    />
-                                                                    {showNumbers && (
-                                                                        <span style={{ fontSize: '0.75rem', fontWeight: 500 }}>
-                                                                            {cellData.formaB.score.toFixed(1)}
-                                                                        </span>
-                                                                    )}
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                </React.Fragment>
-                                            );
-                                        })}
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div style={{ marginTop: '24px', display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center', fontSize: '0.75rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.sinRiesgo.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
-                            <span>Sin riesgo</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.bajo.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
-                            <span>Riesgo bajo</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.medio.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
-                            <span>Riesgo medio</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.alto.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
-                            <span>Riesgo alto</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: RISK_LEVELS.muyAlto.chartColor, border: '1px solid var(--overlay-3)', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}></div>
-                            <span>Riesgo muy alto</span>
-                        </div>
-                    </div>
+                    {displayedDepartments.length < data.departments.length && (
+                        <p style={{ fontSize: '0.85rem', textAlign: 'center', color: 'var(--text-secondary)', margin: '0 0 20px' }}>
+                            Mostrando {displayedDepartments.length} de {data.departments.length} secciones.
+                            El <b>TOTAL</b> sigue siendo el de toda la empresa.
+                        </p>
+                    )}
+                    {getSemaforos(data).map(semaforo => (
+                        <TablaSemaforo key={semaforo.titulo} {...semaforo} secciones={displayedDepartments} showNumbers={showNumbers} />
+                    ))}
                 </div>
             </div>
         </div>

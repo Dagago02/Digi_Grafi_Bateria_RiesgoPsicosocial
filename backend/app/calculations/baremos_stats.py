@@ -1,130 +1,102 @@
-from sqlalchemy.orm import Session
+"""
+Semáforos por sección: promedio del puntaje transformado de cada factor, por sección y forma,
+clasificado con los baremos oficiales. Tres tablas: intralaboral, extralaboral y estrés.
+
+La columna TOTAL es el promedio de los promedios de las secciones (cada sección pesa igual, tenga las
+personas que tenga), igual que la columna "Total" de official_data/Graficador.py:
+`df['Total'] = df.mean(axis=1)`. Se promedia sin redondear y se redondea solo el resultado.
+"""
 from collections import defaultdict
-from app.models.participant import Participant
-from app.models.result import Result
-from app.calculations.intralaboral import (
-    BAREMOS_DIMENSIONES_FORMA_A, BAREMOS_DIMENSIONES_FORMA_B,
-    BAREMOS_DOMINIOS_FORMA_A, BAREMOS_DOMINIOS_FORMA_B,
-    DOMAINS_FORMA_A, DOMAINS_FORMA_B,
-    BAREMOS_TOTAL_FORMA_A, BAREMOS_TOTAL_FORMA_B
-)
+
+from sqlalchemy.orm import Session
+
+from app.calculations import estres, extralaboral, intralaboral
 from app.calculations.risk_levels import classify_risk
 from app.calculations.rounding import round1
+from app.models.participant import Participant
+from app.models.result import Result
 
-def calculate_baremos_por_departamento(evaluation_id: int, db: Session):
-    participants = db.query(Participant).filter(
+TOTAL_INTRALABORAL = "PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral"
+TOTAL_EXTRALABORAL = "PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial extralaboral"
+TOTAL_ESTRES = "PUNTAJE TOTAL de la evaluación de estrés"
+
+
+def baremos_por_forma() -> dict:
+    """
+    {"A": {nombre de la fila: [(min, max, nivel), ...]}, "B": {...}} para las filas de los tres semáforos.
+    Extralaboral y estrés: Forma A = jefes/profesionales/técnicos, Forma B = auxiliares/operarios.
+    """
+    def forma(f: str, extra: dict, est: list) -> dict:
+        return {
+            **getattr(intralaboral, f"BAREMOS_DIMENSIONES_FORMA_{f}"),
+            **getattr(intralaboral, f"BAREMOS_DOMINIOS_FORMA_{f}"),
+            TOTAL_INTRALABORAL: getattr(intralaboral, f"BAREMOS_TOTAL_FORMA_{f}"),
+            **{k: v for k, v in extra.items() if k != "Total"},
+            TOTAL_EXTRALABORAL: extra["Total"],
+            TOTAL_ESTRES: est,
+        }
+    return {
+        "A": forma("A", extralaboral.BAREMOS_GRUPO1, estres.BAREMOS_ESTRES_GRUPO1),
+        "B": forma("B", extralaboral.BAREMOS_GRUPO2, estres.BAREMOS_ESTRES_GRUPO2),
+    }
+
+
+def _filas_intralaboral() -> list[tuple[str, bool]]:
+    """(nombre, es_dominio) en el orden oficial; cada dominio seguido de sus dimensiones."""
+    filas: dict[str, bool] = {}
+    for dominio in intralaboral.DOMAINS_FORMA_A + intralaboral.DOMAINS_FORMA_B:
+        filas.setdefault(dominio["name"], True)
+        for dim in dominio["dimensions"]:
+            filas.setdefault(dim, False)
+    return [*filas.items(), (TOTAL_INTRALABORAL, False)]
+
+
+def calculate_baremos_por_departamento(evaluation_id: int, db: Session) -> dict:
+    participants = {p.id: p for p in db.query(Participant).filter(
         Participant.evaluacion_id == evaluation_id,
         Participant.estado_evaluacion == 'completado'
-    ).all()
-    
+    )}
     if not participants:
-        return {"departments": [], "rows": []}
+        return {"departments": [], "rows": [], "extralaboral": [], "estres": []}
 
-    part_map = {p.id: p for p in participants}
-    participant_ids = list(part_map.keys())
-    
-    results = db.query(Result).filter(
-        Result.participant_id.in_(participant_ids),
-        Result.componente.in_(["intralaboral_A", "intralaboral_B"])
-    ).all()
+    def seccion(p: Participant) -> str:
+        return (p.area or "").strip() or "No especificado"
 
-    departments = set()
-    for p in participants:
-        dept = (p.area or "No especificado").strip() or "No especificado"
-        departments.add(dept)
-    
-    departments = sorted(list(departments))
+    departments = sorted({seccion(p) for p in participants.values()})
+    totales = {"intralaboral": TOTAL_INTRALABORAL, "extralaboral": TOTAL_EXTRALABORAL, "estres": TOTAL_ESTRES}
 
-    stats = defaultdict(lambda: defaultdict(lambda: {"A": {"sum": 0.0, "count": 0}, "B": {"sum": 0.0, "count": 0}}))
-
-    for r in results:
-        if r.tipo_resultado not in ["dimension", "dominio", "general"]:
+    # puntajes[fila][forma][sección] = [puntajes transformados]
+    puntajes = defaultdict(lambda: {"A": defaultdict(list), "B": defaultdict(list)})
+    for r in db.query(Result).filter(Result.participant_id.in_(list(participants))):
+        p = participants[r.participant_id]
+        forma = p.tipo_forma or "A"
+        # se omiten los no calculables, los obsoletos (de otra forma) y el total general (intra + extra)
+        if r.puntaje_transformado is None or r.componente not in (f"intralaboral_{forma}", "extralaboral", "estres"):
             continue
-            
-        # Only include general if it is intralaboral
-        if r.tipo_resultado == "general" and r.nombre_target != "intralaboral":
-            continue
-            
-        p = part_map[r.participant_id]
-        dept = (p.area or "No especificado").strip() or "No especificado"
-        forma = p.tipo_forma or 'A'
-        if r.puntaje_transformado is None or r.componente != f"intralaboral_{forma}":
-            continue  # no calculable u obsoleto (de otra forma)
-        
-        dim = r.nombre_target
-        if r.tipo_resultado == "general" and dim == "intralaboral":
-            dim = "PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral"
-        
-        stats[dim][dept][forma]["sum"] += r.puntaje_transformado
-        stats[dim][dept][forma]["count"] += 1
+        fila = totales[r.nombre_target] if r.tipo_resultado == "general" else r.nombre_target
+        puntajes[fila][forma][seccion(p)].append(r.puntaje_transformado)
 
-    # Define row order
-    row_order = []
-    seen = set()
-    for dom in DOMAINS_FORMA_A:
-        name = dom["name"]
-        if name not in seen:
-            row_order.append((name, True))
-            seen.add(name)
-        for dim in dom["dimensions"]:
-            if dim not in seen:
-                row_order.append((dim, False))
-                seen.add(dim)
+    baremos = baremos_por_forma()
 
-    for dom in DOMAINS_FORMA_B:
-        name = dom["name"]
-        if name not in seen:
-            row_order.append((name, True))
-            seen.add(name)
-        for dim in dom["dimensions"]:
-            if dim not in seen:
-                row_order.append((dim, False))
-                seen.add(dim)
+    def celda(promedio, nombre: str, forma: str) -> dict:
+        if promedio is None:
+            return {"score": None, "riskLevel": ""}
+        score = round1(promedio)
+        return {"score": score, "riskLevel": classify_risk(score, baremos[forma][nombre])}
 
-    total_name = "PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral"
-    row_order.append((total_name, False))
-
-    rows = []
-    for item_name, is_domain in row_order:
-        values = {}
-        for dept in departments:
-            # Forma A
-            a_stats = stats.get(item_name, {}).get(dept, {}).get("A", {"count": 0})
-            if a_stats["count"] > 0:
-                avg_a = round1(a_stats["sum"] / a_stats["count"])
-                if item_name == total_name:
-                    baremos_list = BAREMOS_TOTAL_FORMA_A
-                else:
-                    baremos = BAREMOS_DOMINIOS_FORMA_A if is_domain else BAREMOS_DIMENSIONES_FORMA_A
-                    baremos_list = baremos.get(item_name, [])
-                risk_a = classify_risk(avg_a, baremos_list) if baremos_list else "N/A"
-                forma_a = {"score": avg_a, "riskLevel": risk_a}
-            else:
-                forma_a = {"score": None, "riskLevel": ""}
-
-            # Forma B
-            b_stats = stats.get(item_name, {}).get(dept, {}).get("B", {"count": 0})
-            if b_stats["count"] > 0:
-                avg_b = round1(b_stats["sum"] / b_stats["count"])
-                if item_name == total_name:
-                    baremos_list = BAREMOS_TOTAL_FORMA_B
-                else:
-                    baremos = BAREMOS_DOMINIOS_FORMA_B if is_domain else BAREMOS_DIMENSIONES_FORMA_B
-                    baremos_list = baremos.get(item_name, [])
-                risk_b = classify_risk(avg_b, baremos_list) if baremos_list else "N/A"
-                forma_b = {"score": avg_b, "riskLevel": risk_b}
-            else:
-                forma_b = {"score": None, "riskLevel": ""}
-
-            values[dept] = {"formaA": forma_a, "formaB": forma_b}
-        
-        rows.append({
-            "dimension": item_name,
-            "isDomain": is_domain,
-            "values": values
-        })
+    def fila(nombre: str, es_dominio: bool = False) -> dict:
+        promedios = {f: {d: sum(v) / len(v) for d, v in puntajes[nombre][f].items()} for f in "AB"}
+        total = {f: sum(p.values()) / len(p) if p else None for f, p in promedios.items()}
+        return {
+            "dimension": nombre,
+            "isDomain": es_dominio,
+            "values": {d: {f"forma{f}": celda(promedios[f].get(d), nombre, f) for f in "AB"} for d in departments},
+            "total": {f"forma{f}": celda(total[f], nombre, f) for f in "AB"},
+        }
 
     return {
         "departments": departments,
-        "rows": rows
+        "rows": [fila(*f) for f in _filas_intralaboral()],
+        "extralaboral": [fila(d["name"]) for d in extralaboral.DIMENSIONS_EXTRALABORAL] + [fila(TOTAL_EXTRALABORAL)],
+        "estres": [fila(TOTAL_ESTRES)],
     }

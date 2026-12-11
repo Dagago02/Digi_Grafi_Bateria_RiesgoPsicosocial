@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { RiskLevelData, IntralaboralStats } from '../../types/dashboard';
+import { RiskLevelData, IntralaboralStats, DepartmentBaremosData, BaremosRow, BaremosCell } from '../../types/dashboard';
 
 export type NivelRiesgo = 'Riesgo muy alto' | 'Riesgo alto' | 'Riesgo medio' | 'Riesgo bajo' | 'Sin riesgo o riesgo despreciable';
 
@@ -486,13 +486,6 @@ export const extractIndividualReports = async (file: File): Promise<Intralaboral
 // Antes había aquí una copia escrita a mano con varios valores distintos al documento oficial.
 export type BaremosOficiales = Record<'A' | 'B', Record<string, [number, number, string][]>>;
 
-// Nombre mostrado en la tabla -> nombre en los baremos del motor (solo los que cambian)
-const NOMBRE_BAREMO: Record<string, string> = {
-  'Recompensas derivadas de la pertenencia a la organización y del trabajo que se realiza':
-    'Recompensas derivadas de la pertenencia a la organización',
-  'PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral': 'total',
-};
-
 /** Redondeo a 1 decimal, 5 hacia arriba (igual que el motor: 6,25 -> 6,3). */
 const round1 = (x: number): number => Math.round(Number((x * 10).toPrecision(12))) / 10;
 
@@ -503,21 +496,67 @@ function getRiskLevel(score: number, baremo: [number, number, string][]): string
   return fila ? fila[2] : 'N/A';
 }
 
-export interface DepartmentBaremosData {
-  departments: string[];
-  rows: BaremosRow[];
+interface FilaExcel {
+  name: string;
+  isDomain?: boolean;
+  colA?: number; // columna del puntaje (Forma A)
+  colB?: number; // columna del puntaje (Forma B)
 }
 
-export interface BaremosRow {
-  dimension: string;
-  isDomain: boolean;
-  values: { [dept: string]: { formaA: BaremosCell; formaB: BaremosCell } };
-}
+/** Columna del puntaje = la del nivel de riesgo - 1. Extralaboral y estrés usan la misma columna en ambas formas. */
+const filaIntra = (name: string, clave: keyof typeof FORMA_A_COLUMNS, isDomain = false): FilaExcel => ({
+  name,
+  isDomain,
+  colA: FORMA_A_COLUMNS[clave] - 1,
+  colB: clave in FORMA_B_COLUMNS ? FORMA_B_COLUMNS[clave as keyof typeof FORMA_B_COLUMNS] - 1 : undefined,
+});
+const filaComun = (name: string, columnaNivel: number): FilaExcel => ({ name, colA: columnaNivel - 1, colB: columnaNivel - 1 });
 
-export interface BaremosCell {
-  score: number | null;
-  riskLevel: string;
-}
+// Nombres idénticos a los del backend (baremos_stats.py): con ellos se busca el baremo oficial
+const FILAS_INTRALABORAL: FilaExcel[] = [
+  filaIntra('Liderazgo y relaciones sociales en el trabajo', 'dominioLiderazgo', true),
+  filaIntra('Características del liderazgo', 'caracteristicasLiderazgo'),
+  filaIntra('Relaciones sociales en el trabajo', 'relacionesSociales'),
+  filaIntra('Retroalimentación del desempeño', 'retroalimentacionDesempeno'),
+  filaIntra('Relación con los colaboradores', 'relacionColaboradores'),
+  filaIntra('Control sobre el trabajo', 'dominioControl', true),
+  filaIntra('Claridad de rol', 'claridadRol'),
+  filaIntra('Capacitación', 'capacitacion'),
+  filaIntra('Participación y manejo del cambio', 'participacionCambio'),
+  filaIntra('Oportunidades para el uso y desarrollo de habilidades y conocimientos', 'oportunidadesDesarrollo'),
+  filaIntra('Control y autonomía sobre el trabajo', 'controlAutonomia'),
+  filaIntra('Demandas del trabajo', 'dominioDemandas', true),
+  filaIntra('Demandas ambientales y de esfuerzo físico', 'demandasAmbientales'),
+  filaIntra('Demandas emocionales', 'demandasEmocionales'),
+  filaIntra('Demandas cuantitativas', 'demandasCuantitativas'),
+  filaIntra('Influencia del trabajo sobre el entorno extralaboral', 'influenciaExtralaboral'),
+  filaIntra('Exigencias de responsabilidad del cargo', 'exigenciasResponsabilidad'),
+  filaIntra('Demandas de carga mental', 'demandasCargaMental'),
+  filaIntra('Consistencia del rol', 'consistenciaRol'),
+  filaIntra('Demandas de la jornada de trabajo', 'demandasJornada'),
+  filaIntra('Recompensas', 'dominioRecompensas', true),
+  filaIntra('Recompensas derivadas de la pertenencia a la organización', 'recompensasPertenencia'),
+  filaIntra('Reconocimiento y compensación', 'reconocimientoCompensacion'),
+  filaIntra('PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral', 'consolidado'),
+];
+
+const FILAS_EXTRALABORAL: FilaExcel[] = [
+  filaComun('Tiempo fuera del trabajo', EXTRALABORAL_COLUMNS.tiempoFueraTrabajo),
+  filaComun('Relaciones familiares', EXTRALABORAL_COLUMNS.relacionesFamiliares),
+  filaComun('Comunicación y relaciones interpersonales', EXTRALABORAL_COLUMNS.comunicacionRelaciones),
+  filaComun('Situación económica del grupo familiar', EXTRALABORAL_COLUMNS.situacionEconomica),
+  filaComun('Características de la vivienda y de su entorno', EXTRALABORAL_COLUMNS.caracteristicasVivienda),
+  filaComun('Influencia del entorno extralaboral sobre el trabajo', EXTRALABORAL_COLUMNS.influenciaEntorno),
+  filaComun('Desplazamiento vivienda-trabajo-vivienda', EXTRALABORAL_COLUMNS.desplazamientoVivienda),
+  filaComun('PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial extralaboral', EXTRALABORAL_COLUMNS.consolidado),
+];
+
+const FILAS_ESTRES: FilaExcel[] = [
+  filaComun('PUNTAJE TOTAL de la evaluación de estrés', ESTR_COLUMNS.consolidado),
+];
+
+const promedio = (valores: number[]): number | null =>
+  valores.length ? valores.reduce((acc, v) => acc + v, 0) / valores.length : null;
 
 export const calculateDepartmentAverages = async (file: File, baremos: BaremosOficiales): Promise<DepartmentBaremosData> => {
   return new Promise((resolve, reject) => {
@@ -538,121 +577,42 @@ export const calculateDepartmentAverages = async (file: File, baremos: BaremosOf
 
         const deptArray = Array.from(departments).sort();
 
-        const dimensionsA = [
-          { name: 'Liderazgo y relaciones sociales en el trabajo', col: 32, isDomain: true },
-          { name: 'Características del liderazgo', col: 24, isDomain: false },
-          { name: 'Relaciones sociales en el trabajo', col: 26, isDomain: false },
-          { name: 'Retroalimentación del desempeño', col: 28, isDomain: false },
-          { name: 'Relación con los colaboradores', col: 30, isDomain: false },
-          { name: 'Control sobre el trabajo', col: 44, isDomain: true },
-          { name: 'Claridad de rol', col: 34, isDomain: false },
-          { name: 'Capacitación', col: 36, isDomain: false },
-          { name: 'Participación y manejo del cambio', col: 38, isDomain: false },
-          { name: 'Oportunidades para el uso y desarrollo de habilidades y conocimientos', col: 40, isDomain: false },
-          { name: 'Control y autonomía sobre el trabajo', col: 42, isDomain: false },
-          { name: 'Demandas del trabajo', col: 62, isDomain: true },
-          { name: 'Demandas ambientales y de esfuerzo físico', col: 46, isDomain: false },
-          { name: 'Demandas emocionales', col: 48, isDomain: false },
-          { name: 'Demandas cuantitativas', col: 50, isDomain: false },
-          { name: 'Influencia del trabajo sobre el entorno extralaboral', col: 52, isDomain: false },
-          { name: 'Exigencias de responsabilidad del cargo', col: 54, isDomain: false },
-          { name: 'Demandas de carga mental', col: 56, isDomain: false },
-          { name: 'Consistencia del rol', col: 58, isDomain: false },
-          { name: 'Demandas de la jornada de trabajo', col: 60, isDomain: false },
-          { name: 'Recompensas', col: 68, isDomain: true },
-          { name: 'Recompensas derivadas de la pertenencia a la organización y del trabajo que se realiza', col: 64, isDomain: false },
-          { name: 'Reconocimiento y compensación', col: 66, isDomain: false },
-          { name: 'PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral', col: 70, isDomain: false },
-        ];
+        const filasPorForma = {
+          A: filasDatos.filter(r => r[FORMA_A_COLUMNS.caracteristicasLiderazgo]),
+          B: filasDatos.filter(r => r[FORMA_B_COLUMNS.caracteristicasLiderazgo]),
+        };
 
-        const dimensionsB = [
-          { name: 'Liderazgo y relaciones sociales en el trabajo', col: 78, isDomain: true },
-          { name: 'Características del liderazgo', col: 72, isDomain: false },
-          { name: 'Relaciones sociales en el trabajo', col: 74, isDomain: false },
-          { name: 'Retroalimentación del desempeño', col: 76, isDomain: false },
-          { name: 'Control sobre el trabajo', col: 90, isDomain: true },
-          { name: 'Claridad de rol', col: 80, isDomain: false },
-          { name: 'Capacitación', col: 82, isDomain: false },
-          { name: 'Participación y manejo del cambio', col: 84, isDomain: false },
-          { name: 'Oportunidades para el uso y desarrollo de habilidades y conocimientos', col: 86, isDomain: false },
-          { name: 'Control y autonomía sobre el trabajo', col: 88, isDomain: false },
-          { name: 'Demandas del trabajo', col: 104, isDomain: true },
-          { name: 'Demandas ambientales y de esfuerzo físico', col: 92, isDomain: false },
-          { name: 'Demandas emocionales', col: 94, isDomain: false },
-          { name: 'Demandas cuantitativas', col: 96, isDomain: false },
-          { name: 'Influencia del trabajo sobre el entorno extralaboral', col: 98, isDomain: false },
-          { name: 'Demandas de carga mental', col: 100, isDomain: false },
-          { name: 'Demandas de la jornada de trabajo', col: 102, isDomain: false },
-          { name: 'Recompensas', col: 110, isDomain: true },
-          { name: 'Recompensas derivadas de la pertenencia a la organización y del trabajo que se realiza', col: 106, isDomain: false },
-          { name: 'Reconocimiento y compensación', col: 108, isDomain: false },
-          { name: 'PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral', col: 112, isDomain: false },
-        ];
+        const celda = (valor: number | null, nombre: string, forma: 'A' | 'B'): BaremosCell => {
+          const baremo = baremos[forma][nombre];
+          if (valor === null) return { score: null, riskLevel: 'N/A' };
+          return { score: round1(valor), riskLevel: baremo ? getRiskLevel(valor, baremo) : 'N/A' };
+        };
 
-        const rows: BaremosRow[] = [];
-        const allDimensions = new Set(dimensionsA.map(d => d.name));
-
-        allDimensions.forEach(dimName => {
-          const dimA = dimensionsA.find(d => d.name === dimName);
-          const dimB = dimensionsB.find(d => d.name === dimName);
-
-          const row: BaremosRow = {
-            dimension: dimName,
-            isDomain: dimA?.isDomain || dimB?.isDomain || false,
-            values: {}
+        const construirFila = ({ name, isDomain = false, colA, colB }: FilaExcel): BaremosRow => {
+          const promediosPorSeccion = (forma: 'A' | 'B', col?: number) => deptArray.map(dept => col === undefined ? null : promedio(
+            filasPorForma[forma]
+              .filter(r => deptDe(r) === dept && r[col] !== null && r[col] !== '' && !isNaN(Number(r[col])))
+              .map(r => Number(r[col]))
+          ));
+          const a = promediosPorSeccion('A', colA);
+          const b = promediosPorSeccion('B', colB);
+          // TOTAL de la empresa = promedio de los promedios de las secciones (igual que el backend)
+          const total = (valores: (number | null)[]) => promedio(valores.filter((v): v is number => v !== null));
+          return {
+            dimension: name,
+            isDomain,
+            values: Object.fromEntries(deptArray.map((dept, i) => [
+              dept, { formaA: celda(a[i], name, 'A'), formaB: celda(b[i], name, 'B') },
+            ])),
+            total: { formaA: celda(total(a), name, 'A'), formaB: celda(total(b), name, 'B') },
           };
-
-          deptArray.forEach(dept => {
-            const deptRows = filasDatos.filter(r => deptDe(r) === dept);
-
-            let scoreA: number | null = null;
-            if (dimA) {
-              const validValues = deptRows
-                .map(r => r[dimA.col])
-                .filter(v => v !== null && v !== '' && !isNaN(Number(v)))
-                .map(v => Number(v));
-
-              if (validValues.length > 0) {
-                const sum = validValues.reduce((acc, v) => acc + v, 0);
-                scoreA = round1(sum / validValues.length);
-              }
-            }
-
-            let scoreB: number | null = null;
-            if (dimB) {
-              const validValues = deptRows
-                .map(r => r[dimB.col])
-                .filter(v => v !== null && v !== '' && !isNaN(Number(v)))
-                .map(v => Number(v));
-
-              if (validValues.length > 0) {
-                const sum = validValues.reduce((acc, v) => acc + v, 0);
-                scoreB = round1(sum / validValues.length);
-              }
-            }
-
-            const clave = NOMBRE_BAREMO[dimName] ?? dimName;
-            const baremoA = baremos.A[clave];
-            const baremoB = baremos.B[clave];
-
-            row.values[dept] = {
-              formaA: {
-                score: scoreA,
-                riskLevel: scoreA !== null && baremoA ? getRiskLevel(scoreA, baremoA) : 'N/A'
-              },
-              formaB: {
-                score: scoreB,
-                riskLevel: scoreB !== null && baremoB ? getRiskLevel(scoreB, baremoB) : 'N/A'
-              }
-            };
-          });
-
-          rows.push(row);
-        });
+        };
 
         resolve({
           departments: deptArray,
-          rows
+          rows: FILAS_INTRALABORAL.map(construirFila),
+          extralaboral: FILAS_EXTRALABORAL.map(construirFila),
+          estres: FILAS_ESTRES.map(construirFila),
         });
       } catch (error) {
         reject(error);

@@ -484,8 +484,9 @@ def test_dashboard_informa_participantes_con_estres_no_calculable(client, engine
 def test_baremos_oficiales_expuestos_coinciden_con_el_motor(client):
     """Base Externa clasifica con estos baremos: deben ser exactamente los del motor (documento oficial)."""
     b = client.get(f"{API}/results/baremos-oficiales").json()
-    assert b["A"]["total"] == [list(t) for t in intra.BAREMOS_TOTAL_FORMA_A]
-    assert b["B"]["total"] == [list(t) for t in intra.BAREMOS_TOTAL_FORMA_B]
+    total = "PUNTAJE TOTAL del cuestionario de factores de riesgo psicosocial intralaboral"
+    assert b["A"][total] == [list(t) for t in intra.BAREMOS_TOTAL_FORMA_A]
+    assert b["B"][total] == [list(t) for t in intra.BAREMOS_TOTAL_FORMA_B]
     assert b["A"]["Retroalimentación del desempeño"][0] == [0.0, 10.0, "Sin riesgo o riesgo despreciable"]
     assert set(intra.BAREMOS_DIMENSIONES_FORMA_B) <= set(b["B"])
 
