@@ -14,7 +14,6 @@ def assemble_cors_origins(v: Union[str, List[str]]) -> Union[List[str], str]:
 class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = "supersecret_key_change_me_in_production_123456"
-    ALGORITHM_VERSION: str = "1.0.0"
     
     # Database
     DATABASE_URL: str = "postgresql+psycopg2://postgres:postgres_password_123@db:5432/bateria_db"

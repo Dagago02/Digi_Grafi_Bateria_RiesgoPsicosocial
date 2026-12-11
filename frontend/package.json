@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && node node_modules/vite/bin/vite.js build",
+    "test": "esbuild tests/base-externa.test.ts --bundle --platform=node --outfile=node_modules/.tmp/base-externa.test.cjs --log-level=error && node node_modules/.tmp/base-externa.test.cjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
   },

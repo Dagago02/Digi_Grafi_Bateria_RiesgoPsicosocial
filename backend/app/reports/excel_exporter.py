@@ -132,7 +132,7 @@ def generate_evaluation_excel(evaluation_id: int, db: Session) -> io.BytesIO:
         "Dimensión: Demandas cuantitativas - Forma B (puntaje transformado)",
         "Dimensión: Demandas cuantitativas - Forma B (nivel de riesgo)",
         "Dimensión: Influencia del trabajo sobre el entorno extralaboral - Forma B (puntaje transformado)",
-        "Dimensión: Influencia del entorno extralaboral - Forma B (nivel de riesgo)",
+        "Dimensión: Influencia del trabajo sobre el entorno extralaboral - Forma B (nivel de riesgo)",
         "Dimensión: Demandas de carga mental - Forma B (puntaje transformado)",
         "Dimensión: Demandas de carga mental - Forma B (nivel de riesgo)",
         "Dimensión: Demandas de la jornada de trabajo - Forma B (puntaje transformado)",

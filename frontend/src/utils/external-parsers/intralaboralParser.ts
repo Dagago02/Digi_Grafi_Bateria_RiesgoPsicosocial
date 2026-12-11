@@ -175,6 +175,13 @@ const countRiskLevels = (
   return result;
 };
 
+/**
+ * El dashboard busca cada dimensión y dominio por su nombre oficial (igual que los envía el backend),
+ * así que el nombre de cada entrada debe ser idéntico al de backend/app/calculations/intralaboral.py.
+ */
+const porNombre = (datos: RiskLevelData[]): Record<string, RiskLevelData> =>
+  Object.fromEntries(datos.map(d => [d.name, d]));
+
 export const parseIntralaboralData = async (file: File): Promise<IntralaboralStats> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -200,59 +207,59 @@ export const parseIntralaboralData = async (file: File): Promise<IntralaboralSta
         }
 
         const stats: IntralaboralStats = {
-          dimensiones_A: {
-            caracteristicasLiderazgo: countRiskLevels(formaARows, FORMA_A_COLUMNS.caracteristicasLiderazgo, 'Características del liderazgo'),
-            relacionesSociales: countRiskLevels(formaARows, FORMA_A_COLUMNS.relacionesSociales, 'Relaciones sociales en el trabajo'),
-            retroalimentacionDesempeno: countRiskLevels(formaARows, FORMA_A_COLUMNS.retroalimentacionDesempeno, 'Retroalimentación del desempeño'),
-            relacionColaboradores: countRiskLevels(formaARows, FORMA_A_COLUMNS.relacionColaboradores, 'Relación con los colaboradores'),
-            claridadRol: countRiskLevels(formaARows, FORMA_A_COLUMNS.claridadRol, 'Claridad sobre el rol'),
-            capacitacion: countRiskLevels(formaARows, FORMA_A_COLUMNS.capacitacion, 'Capacitación'),
-            participacionCambio: countRiskLevels(formaARows, FORMA_A_COLUMNS.participacionCambio, 'Participación y manejo del cambio'),
-            oportunidadesDesarrollo: countRiskLevels(formaARows, FORMA_A_COLUMNS.oportunidadesDesarrollo, 'Oportunidades para el uso y desarrollo de habilidades y conocimientos'),
-            controlAutonomia: countRiskLevels(formaARows, FORMA_A_COLUMNS.controlAutonomia, 'Control y autonomía sobre el trabajo'),
-            demandasAmbientales: countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasAmbientales, 'Demandas ambientales y de esfuerzo físico'),
-            demandasEmocionales: countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasEmocionales, 'Demandas emocionales'),
-            demandasCuantitativas: countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasCuantitativas, 'Demandas cuantitativas'),
-            influenciaExtralaboral: countRiskLevels(formaARows, FORMA_A_COLUMNS.influenciaExtralaboral, 'Influencia del trabajo sobre el entorno extralaboral'),
-            exigenciasResponsabilidad: countRiskLevels(formaARows, FORMA_A_COLUMNS.exigenciasResponsabilidad, 'Exigencias de responsabilidad del cargo'),
-            demandasCargaMental: countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasCargaMental, 'Demandas de carga mental'),
-            consistenciaRol: countRiskLevels(formaARows, FORMA_A_COLUMNS.consistenciaRol, 'Consistencia del Rol'),
-            demandasJornada: countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasJornada, 'Demandas de la jornada de trabajo'),
-            recompensasPertenencia: countRiskLevels(formaARows, FORMA_A_COLUMNS.recompensasPertenencia, 'Recompensas derivadas de la pertenencia a la organización y del trabajo que realiza'),
-            reconocimientoCompensacion: countRiskLevels(formaARows, FORMA_A_COLUMNS.reconocimientoCompensacion, 'Reconocimiento y compensación'),
-          },
-          dominios_A: {
-            dominioLiderazgo: countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioLiderazgo, 'Liderazgo y relaciones sociales en el trabajo'),
-            dominioControl: countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioControl, 'Control sobre el trabajo'),
-            dominioDemandas: countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioDemandas, 'Demandas del trabajo'),
-            dominioRecompensas: countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioRecompensas, 'Recompensas'),
-          },
+          dimensiones_A: porNombre([
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.caracteristicasLiderazgo, 'Características del liderazgo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.relacionesSociales, 'Relaciones sociales en el trabajo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.retroalimentacionDesempeno, 'Retroalimentación del desempeño'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.relacionColaboradores, 'Relación con los colaboradores'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.claridadRol, 'Claridad de rol'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.capacitacion, 'Capacitación'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.participacionCambio, 'Participación y manejo del cambio'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.oportunidadesDesarrollo, 'Oportunidades para el uso y desarrollo de habilidades y conocimientos'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.controlAutonomia, 'Control y autonomía sobre el trabajo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasAmbientales, 'Demandas ambientales y de esfuerzo físico'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasEmocionales, 'Demandas emocionales'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasCuantitativas, 'Demandas cuantitativas'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.influenciaExtralaboral, 'Influencia del trabajo sobre el entorno extralaboral'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.exigenciasResponsabilidad, 'Exigencias de responsabilidad del cargo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasCargaMental, 'Demandas de carga mental'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.consistenciaRol, 'Consistencia del rol'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.demandasJornada, 'Demandas de la jornada de trabajo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.recompensasPertenencia, 'Recompensas derivadas de la pertenencia a la organización'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.reconocimientoCompensacion, 'Reconocimiento y compensación'),
+          ]),
+          dominios_A: porNombre([
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioLiderazgo, 'Liderazgo y relaciones sociales en el trabajo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioControl, 'Control sobre el trabajo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioDemandas, 'Demandas del trabajo'),
+            countRiskLevels(formaARows, FORMA_A_COLUMNS.dominioRecompensas, 'Recompensas'),
+          ]),
           consolidado_A: countRiskLevels(formaARows, FORMA_A_COLUMNS.consolidado, 'Consolidado Intralaboral A'),
 
-          dimensiones_B: {
-            caracteristicasLiderazgo: countRiskLevels(formaBRows, FORMA_B_COLUMNS.caracteristicasLiderazgo, 'Características del liderazgo'),
-            relacionesSociales: countRiskLevels(formaBRows, FORMA_B_COLUMNS.relacionesSociales, 'Relaciones sociales en el trabajo'),
-            retroalimentacionDesempeno: countRiskLevels(formaBRows, FORMA_B_COLUMNS.retroalimentacionDesempeno, 'Retroalimentación del desempeño'),
-            claridadRol: countRiskLevels(formaBRows, FORMA_B_COLUMNS.claridadRol, 'Claridad sobre el rol'),
-            capacitacion: countRiskLevels(formaBRows, FORMA_B_COLUMNS.capacitacion, 'Capacitación'),
-            participacionCambio: countRiskLevels(formaBRows, FORMA_B_COLUMNS.participacionCambio, 'Participación y manejo del cambio'),
-            oportunidadesDesarrollo: countRiskLevels(formaBRows, FORMA_B_COLUMNS.oportunidadesDesarrollo, 'Oportunidades para el uso y desarrollo de habilidades y conocimientos'),
-            controlAutonomia: countRiskLevels(formaBRows, FORMA_B_COLUMNS.controlAutonomia, 'Control y autonomía sobre el trabajo'),
-            demandasAmbientales: countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasAmbientales, 'Demandas ambientales y de esfuerzo físico'),
-            demandasEmocionales: countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasEmocionales, 'Demandas emocionales'),
-            demandasCuantitativas: countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasCuantitativas, 'Demandas cuantitativas'),
-            influenciaExtralaboral: countRiskLevels(formaBRows, FORMA_B_COLUMNS.influenciaExtralaboral, 'Influencia del trabajo sobre el entorno extralaboral'),
-            demandasCargaMental: countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasCargaMental, 'Demandas de carga mental'),
-            demandasJornada: countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasJornada, 'Demandas de la jornada de trabajo'),
-            recompensasPertenencia: countRiskLevels(formaBRows, FORMA_B_COLUMNS.recompensasPertenencia, 'Recompensas derivadas de la pertenencia a la organización y del trabajo que realiza'),
-            reconocimientoCompensacion: countRiskLevels(formaBRows, FORMA_B_COLUMNS.reconocimientoCompensacion, 'Reconocimiento y compensación'),
-          },
-          dominios_B: {
-            dominioLiderazgo: countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioLiderazgo, 'Liderazgo y relaciones sociales en el trabajo'),
-            dominioControl: countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioControl, 'Control sobre el trabajo'),
-            dominioDemandas: countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioDemandas, 'Demandas del trabajo'),
-            dominioRecompensas: countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioRecompensas, 'Recompensas'),
-          },
+          dimensiones_B: porNombre([
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.caracteristicasLiderazgo, 'Características del liderazgo'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.relacionesSociales, 'Relaciones sociales en el trabajo'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.retroalimentacionDesempeno, 'Retroalimentación del desempeño'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.claridadRol, 'Claridad de rol'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.capacitacion, 'Capacitación'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.participacionCambio, 'Participación y manejo del cambio'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.oportunidadesDesarrollo, 'Oportunidades para el uso y desarrollo de habilidades y conocimientos'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.controlAutonomia, 'Control y autonomía sobre el trabajo'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasAmbientales, 'Demandas ambientales y de esfuerzo físico'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasEmocionales, 'Demandas emocionales'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasCuantitativas, 'Demandas cuantitativas'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.influenciaExtralaboral, 'Influencia del trabajo sobre el entorno extralaboral'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasCargaMental, 'Demandas de carga mental'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.demandasJornada, 'Demandas de la jornada de trabajo'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.recompensasPertenencia, 'Recompensas derivadas de la pertenencia a la organización'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.reconocimientoCompensacion, 'Reconocimiento y compensación'),
+          ]),
+          dominios_B: porNombre([
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioLiderazgo, 'Liderazgo y relaciones sociales en el trabajo'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioControl, 'Control sobre el trabajo'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioDemandas, 'Demandas del trabajo'),
+            countRiskLevels(formaBRows, FORMA_B_COLUMNS.dominioRecompensas, 'Recompensas'),
+          ]),
           consolidado_B: countRiskLevels(formaBRows, FORMA_B_COLUMNS.consolidado, 'Consolidado Intralaboral B'),
 
           totalFormaA: formaARows.length,
@@ -268,7 +275,7 @@ export const parseIntralaboralData = async (file: File): Promise<IntralaboralSta
           relacionesFamiliares: countRiskLevels(rows, EXTRALABORAL_COLUMNS.relacionesFamiliares, 'Relaciones familiares'),
           comunicacionRelaciones: countRiskLevels(rows, EXTRALABORAL_COLUMNS.comunicacionRelaciones, 'Comunicación y relaciones interpersonales'),
           situacionEconomica: countRiskLevels(rows, EXTRALABORAL_COLUMNS.situacionEconomica, 'Situación económica del grupo familiar'),
-          caracteristicasVivienda: countRiskLevels(rows, EXTRALABORAL_COLUMNS.caracteristicasVivienda, 'Características de la vivienda y su entorno'),
+          caracteristicasVivienda: countRiskLevels(rows, EXTRALABORAL_COLUMNS.caracteristicasVivienda, 'Características de la vivienda y de su entorno'),
           influenciaEntorno: countRiskLevels(rows, EXTRALABORAL_COLUMNS.influenciaEntorno, 'Influencia del entorno extralaboral sobre el trabajo'),
           desplazamientoVivienda: countRiskLevels(rows, EXTRALABORAL_COLUMNS.desplazamientoVivienda, 'Desplazamiento vivienda - trabajo - vivienda'),
           consolidadoExtralaboral: countRiskLevels(rows, EXTRALABORAL_COLUMNS.consolidado, 'Consolidado Extralaboral'),

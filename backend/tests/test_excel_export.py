@@ -90,6 +90,9 @@ def test_excel_export_service(client, db):
     headers = [cell.value for cell in list(sheet.rows)[0]]
     assert "Número de identificación" in headers
     assert "PUNTAJE TOTAL GENERAL (nivel de riesgo)" in headers
+    # Cada puntaje va seguido de su nivel con el mismo título
+    for puntaje, nivel in zip(headers[24::2], headers[25::2]):
+        assert nivel == puntaje.replace("(puntaje transformado)", "(nivel de riesgo)")
 
 def test_excel_export_endpoint(client):
     # Get evaluation list

@@ -1,5 +1,6 @@
 import React from 'react';
 import { IntralaboralStats, RiskLevelData } from '../types/dashboard';
+import { formaConDatos } from '../utils/dashboardUtils';
 import { RiskGroupedBarChart } from './charts/RiskGroupedBarChart';
 import { ConsolidatedRiskChart } from './charts/ConsolidatedRiskChart';
 
@@ -95,7 +96,7 @@ export const IntralaboralDashboard = ({ stats }: IntralaboralDashboardProps) => 
   const chartsA = buildDomainCharts(DOMINIOS_A, stats.dimensiones_A || {});
   const chartsB = buildDomainCharts(DOMINIOS_B, stats.dimensiones_B || {});
 
-  const [activeForma, setActiveForma] = React.useState<'A' | 'B'>('A');
+  const [activeForma, setActiveForma] = React.useState(() => formaConDatos(stats.totalFormaA, stats.totalFormaB));
 
   return (
     <div className="space-y-6 animate-fade-in">

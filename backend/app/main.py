@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import app.models  # noqa: F401  (registra todos los modelos)
+from app.calculations.version import ALGORITHM_VERSION
 from app.core.config import settings
 from app.api.endpoints import companies, evaluations, participants, questions, answers, results
 from app.db.session import SessionLocal
@@ -59,4 +60,4 @@ def read_root():
 
 @app.get(f"{settings.API_V1_STR}/health", tags=["Health"])
 def health_check():
-    return {"status": "healthy", "algorithm_version": settings.ALGORITHM_VERSION}
+    return {"status": "healthy", "algorithm_version": ALGORITHM_VERSION}

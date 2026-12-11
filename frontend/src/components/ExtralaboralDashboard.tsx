@@ -1,5 +1,6 @@
 import React from 'react';
 import { ExtralaboralStats, RiskLevelData } from '../types/dashboard';
+import { formaConDatos } from '../utils/dashboardUtils';
 import { RiskGroupedBarChart } from './charts/RiskGroupedBarChart';
 import { ConsolidatedRiskChart } from './charts/ConsolidatedRiskChart';
 
@@ -75,7 +76,7 @@ export const ExtralaboralDashboard = ({ statsA, statsB }: ExtralaboralDashboardP
   const safeStatsA = statsA || emptyExtralaboral('A');
   const safeStatsB = statsB || emptyExtralaboral('B');
 
-  const [activeTab, setActiveTab] = React.useState<'A' | 'B'>('A');
+  const [activeTab, setActiveTab] = React.useState(() => formaConDatos(safeStatsA.total, safeStatsB.total));
 
   return (
     <div className="space-y-6 animate-fade-in">

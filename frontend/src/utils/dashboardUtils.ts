@@ -1,5 +1,9 @@
 import { RiskLevelData } from '../types/dashboard';
 
+/** Forma que se abre primero: la A, salvo que solo haya datos de la B. */
+export const formaConDatos = (registrosA: number, registrosB: number): 'A' | 'B' =>
+  registrosA === 0 && registrosB > 0 ? 'B' : 'A';
+
 export const riskDataToPercentages = (data: RiskLevelData): {
   muyAlto: number;
   alto: number;

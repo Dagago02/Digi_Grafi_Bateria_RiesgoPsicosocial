@@ -12,6 +12,8 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
+import { NovedadesModal } from './NovedadesModal';
+import { VERSION_ACTUAL } from '../version';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -30,6 +32,7 @@ const leerTema = (): Tema => {
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
   // Modo día por defecto; la elección del usuario se recuerda en localStorage.
   const [tema, setTema] = useState<Tema>(leerTema);
+  const [verNovedades, setVerNovedades] = useState(false);
 
   useEffect(() => {
     if (tema === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
@@ -118,6 +121,10 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             <span>Configuración</span>
           </NavLink>
         </nav>
+
+        <button className="sidebar-version" onClick={() => setVerNovedades(true)} title="Ver novedades">
+          Versión {VERSION_ACTUAL}
+        </button>
       </aside>
 
       <main className="main-content">
@@ -145,6 +152,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           {children}
         </div>
       </main>
+
+      {verNovedades && <NovedadesModal onClose={() => setVerNovedades(false)} />}
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import React from 'react';
 import { StressStats, RiskLevelData } from '../types/dashboard';
+import { formaConDatos } from '../utils/dashboardUtils';
 import { RiskGroupedBarChart } from './charts/RiskGroupedBarChart';
 import { ConsolidatedRiskChart } from './charts/ConsolidatedRiskChart';
 
@@ -85,7 +86,10 @@ export const StressDashboard = ({ statsA, statsB }: StressDashboardProps) => {
   const safeStatsA = statsA || emptyStress('A');
   const safeStatsB = statsB || emptyStress('B');
 
-  const [activeTab, setActiveTab] = React.useState<'A' | 'B'>('A');
+  const [activeTab, setActiveTab] = React.useState(() => formaConDatos(
+    safeStatsA.total + (safeStatsA.noCalculable ?? 0),
+    safeStatsB.total + (safeStatsB.noCalculable ?? 0),
+  ));
 
   return (
     <div className="space-y-6 animate-fade-in">

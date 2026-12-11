@@ -148,6 +148,27 @@ body {
   border-left: 3px solid var(--primary);
 }
 
+/* Pegado al borde inferior: se ve aunque la página sea larga */
+.sidebar-version {
+  position: sticky;
+  bottom: 16px;
+  margin-top: 16px;
+  padding: 8px 16px;
+  text-align: left;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.sidebar-version:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
 .main-content {
   flex-grow: 1;
   display: flex;
