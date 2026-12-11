@@ -139,6 +139,9 @@ La versión instalada se ve abajo en el menú lateral. Al hacer clic se abre la 
 
 `git tag` muestra las versiones marcadas.
 
+> [!CAUTION]
+> Nunca subas a GitHub copias de la base de datos ni Excel con personas, aunque sean de prueba. Borrarlos después **no** los quita del historial. El `.gitignore` ya bloquea `.sql`, `.xlsx` y `.csv`.
+
 La **versión del motor de cálculo** (`backend/app/calculations/version.py`) es independiente. Se guarda con cada resultado y solo cambia si cambian las fórmulas o los baremos.
 
 ---
@@ -181,7 +184,7 @@ docker run --rm -v "${PWD}/backend:/app" -v "${PWD}/official_data:/app/official_
 docker exec bateria_frontend npm test
 ```
 
-La segunda solo lee datos, y necesita al menos una evaluación con participantes completados. Ver `AUDITORIA.md` y `Solv.auditoria.md` para el detalle de lo que se prueba.
+La segunda solo lee datos, y necesita al menos una evaluación con participantes completados.
 
 ---
 
@@ -196,7 +199,7 @@ Según la **Regla 1** del proyecto, los cálculos y las opciones de respuesta se
 - Extralaboral: `cuestionario_factores_extralaborales.json`
 - Estrés: `cuestionario_estres.json`
 
-**Fórmulas y baremos:** están en `backend/app/calculations/`. Convierten las respuestas en puntajes y estos en niveles de riesgo. Para auditar cómo se puntúa a una persona, consulta los PDF del Ministerio en `official_data/`.
+**Fórmulas y baremos:** están en `backend/app/calculations/`. Convierten las respuestas en puntajes y estos en niveles de riesgo. Para auditar cómo se puntúa a una persona, consulta los PDF del Ministerio. No están en GitHub: guárdalos en la carpeta `official_data/` de tu PC.
 
 ---
 

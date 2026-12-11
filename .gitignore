@@ -38,3 +38,18 @@ postgres_data/
 # OS
 .DS_Store
 Thumbs.db
+
+# Datos de personas: nunca subir (el repositorio puede ser visible para otros)
+*.xlsx
+*.xls
+*.csv
+backups/
+
+# Material interno y documentos oficiales: se conservan solo en el PC
+AUDITORIA.md
+Solv.auditoria.md
+obsoletos/
+backend/seed_demo_data.py
+official_data/*
+!official_data/*.json
+!official_data/baremos_y_formulas_transformacion.md
